@@ -164,7 +164,7 @@ Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
 - [x] **2.2 The message: `z2ui5_cl_ifm_app_msg`.** Header (status, interface, partner, time), the
   error with its field, the keys, the content - indented when it is JSON or XML - and the
   history. Navigation back to the list keeps the filter.
-- [ ] **2.3 Correct and restart.** In the message: `Edit` makes the content editable, `Save`
+- [x] **2.3 Correct and restart.** In the message: `Edit` makes the content editable, `Save`
   calls `change_payload( )`, `Process again` calls `restart( )` and shows the new status or the
   new error. Both only for a `FAILED` message that is stored here.
 - [ ] **2.4 Restart many.** Multi-select in the list, `Process again` for the selected failed

@@ -39,7 +39,18 @@ CLASS z2ui5_cl_ifm_app_msg DEFINITION
       END OF ty_s_history.
     TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH EMPTY KEY.
 
+    TYPES:
+      "! What the screen offers - set in ABAP, bound to visible and editable.
+      BEGIN OF ty_s_ui,
+        "! the content is being corrected
+        edit         TYPE abap_bool,
+        show_edit    TYPE abap_bool,
+        show_save    TYPE abap_bool,
+        show_restart TYPE abap_bool,
+      END OF ty_s_ui.
+
     DATA s_head    TYPE ty_s_head.
+    DATA s_ui      TYPE ty_s_ui.
     DATA t_key     TYPE z2ui5_if_ifm_types=>ty_t_key.
     "! the current content version, indented
     DATA content   TYPE string.
@@ -57,9 +68,26 @@ CLASS z2ui5_cl_ifm_app_msg DEFINITION
   PROTECTED SECTION.
     DATA client TYPE REF TO z2ui5_if_client.
     DATA message_id TYPE string.
+    "! the content as it was put on screen - what Save compares with
+    DATA content_shown TYPE string.
+    "! abap_true for a failed message stored here: it may be corrected and processed again
+    DATA can_change TYPE abap_bool.
 
     METHODS view_display.
+    METHODS on_event.
     METHODS model_init.
+
+    "! Reads the message and everything that belongs to it.
+    METHODS model_read.
+
+    "! Sets what the screen offers.
+    METHODS ui_set.
+
+    "! Stores the corrected content as a new version.
+    METHODS save.
+
+    "! Processes the message again and says what came of it.
+    METHODS restart.
 
   PRIVATE SECTION.
 ENDCLASS.
@@ -82,6 +110,8 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
       view_display( ).
     ELSEIF client->check_on_navigated( ).
       view_display( ).
+    ELSEIF client->check_on_event( ).
+      on_event( ).
     ENDIF.
 
   ENDMETHOD.
@@ -162,7 +192,7 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
         )->tag( `TextArea`
             )->a( n = `value`    v = client->_bind( content )
-            )->a( n = `editable` v = `false`
+            )->a( n = `editable` v = client->_bind( s_ui-edit )
             )->a( n = `width`    v = `100%`
             )->a( n = `rows`     v = `16` ).
 
@@ -209,19 +239,106 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
                         )->tag( `Text`
                             )->a( n = `text` v = `{TEXT}` ).
 
+    page->ele( `footer`
+        )->ele( `OverflowToolbar`
+            )->tag( `ToolbarSpacer`
+            )->tag( `Button`
+                )->a( n = `text`    v = `Edit`
+                )->a( n = `icon`    v = `sap-icon://edit`
+                )->a( n = `visible` v = client->_bind( s_ui-show_edit )
+                )->a( n = `press`   v = client->_event( `EDIT` )
+            )->tag( `Button`
+                )->a( n = `text`    v = `Save`
+                )->a( n = `type`    v = `Emphasized`
+                )->a( n = `visible` v = client->_bind( s_ui-show_save )
+                )->a( n = `press`   v = client->_event( `SAVE` )
+            )->tag( `Button`
+                )->a( n = `text`    v = `Cancel`
+                )->a( n = `visible` v = client->_bind( s_ui-show_save )
+                )->a( n = `press`   v = client->_event( `CANCEL` )
+            )->tag( `Button`
+                )->a( n = `text`    v = `Process again`
+                )->a( n = `type`    v = `Emphasized`
+                )->a( n = `icon`    v = `sap-icon://refresh`
+                )->a( n = `visible` v = client->_bind( s_ui-show_restart )
+                )->a( n = `press`   v = client->_event( `RESTART` ) ).
+
     client->view_display( view->stringify( ) ).
+
+  ENDMETHOD.
+
+  METHOD on_event.
+
+    TRY.
+        CASE client->get_event( ).
+          WHEN `EDIT`.
+            s_ui-edit = abap_true.
+            ui_set( ).
+          WHEN `CANCEL`.
+            content = content_shown.
+            s_ui-edit = abap_false.
+            ui_set( ).
+          WHEN `SAVE`.
+            save( ).
+          WHEN `RESTART`.
+            restart( ).
+        ENDCASE.
+      CATCH cx_root INTO DATA(lx_error).
+        client->message_box_display( text = lx_error->get_text( )
+                                     type = `error` ).
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD save.
+
+    IF content = content_shown.
+      client->message_toast_display( `No changes` ).
+    ELSE.
+      DATA(lv_version) = z2ui5_cl_ifm=>change_payload( message_id = message_id
+                                                       payload    = content ).
+      client->message_toast_display( |Saved as version { lv_version }| ).
+    ENDIF.
+    s_ui-edit = abap_false.
+    model_read( ).
+
+  ENDMETHOD.
+
+  METHOD restart.
+
+    z2ui5_cl_ifm=>restart( message_id ).
+    model_read( ).
+    IF s_head-status = z2ui5_if_ifm_types=>cs_status-processed.
+      client->message_toast_display( `Processed` ).
+    ELSE.
+      client->message_box_display( text = |Failed again: { s_head-error }|
+                                   type = `error` ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD ui_set.
+
+    s_ui-show_edit    = xsdbool( can_change = abap_true AND s_ui-edit = abap_false ).
+    s_ui-show_save    = xsdbool( can_change = abap_true AND s_ui-edit = abap_true ).
+    s_ui-show_restart = s_ui-show_edit.
 
   ENDMETHOD.
 
   METHOD model_init.
 
     TRY.
-        DATA(ls_detail) = z2ui5_cl_ifm=>read( message_id ).
+        model_read( ).
       CATCH cx_root INTO DATA(lx_error).
         client->message_box_display( text = lx_error->get_text( )
                                      type = `error` ).
-        RETURN.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD model_read.
+
+    DATA(ls_detail) = z2ui5_cl_ifm=>read( message_id ).
 
     DATA(lv_zone) = z2ui5_cl_ifm_context=>time_get_user_timezone( ).
     DATA(ls_message) = ls_detail-message.
@@ -244,11 +361,18 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
     t_key = ls_detail-t_key.
 
+    CLEAR content.
     IF lv_version > 0.
       s_head-version = ls_detail-t_content[ lv_version ]-version.
       content = z2ui5_cl_ifm_pretty=>pretty( ls_detail-t_content[ lv_version ]-payload ).
     ENDIF.
 
+    content_shown = content.
+    can_change = xsdbool( ls_message-status = z2ui5_if_ifm_types=>cs_status-failed
+                          AND ls_message-source = z2ui5_if_ifm_types=>cs_source-stored ).
+    ui_set( ).
+
+    CLEAR t_history.
     LOOP AT ls_detail-t_history REFERENCE INTO DATA(lr_history).
       INSERT VALUE #( time   = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val       = CONV #( lr_history->timestamp )
                                                                               time_zone = lv_zone )

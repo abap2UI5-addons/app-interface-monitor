@@ -15,6 +15,19 @@ CLASS ltcl_app_msg DEFINITION FINAL
     METHODS failed_message    FOR TESTING RAISING cx_static_check.
     METHODS processed_message FOR TESTING RAISING cx_static_check.
     METHODS unknown_message   FOR TESTING RAISING cx_static_check.
+    METHODS buttons_failed     FOR TESTING RAISING cx_static_check.
+    METHODS buttons_processed  FOR TESTING RAISING cx_static_check.
+    METHODS edit_and_save      FOR TESTING RAISING cx_static_check.
+    METHODS save_unchanged     FOR TESTING RAISING cx_static_check.
+    METHODS cancel             FOR TESTING RAISING cx_static_check.
+    METHODS restart_fails      FOR TESTING RAISING cx_static_check.
+    METHODS restart_refused    FOR TESTING RAISING cx_static_check.
+
+    METHODS app
+      IMPORTING
+        !test         TYPE REF TO z2ui5_cl_ui5_test
+      RETURNING
+        VALUE(result) TYPE REF TO z2ui5_cl_ifm_app_msg.
 
 ENDCLASS.
 
@@ -23,8 +36,11 @@ CLASS ltcl_app_msg IMPLEMENTATION.
 
   METHOD setup.
     clear( ).
-    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                     direction = z2ui5_if_ifm_types=>cs_direction-in ) ).
+    " a handler class that cannot be created: a restart fails again - no
+    " handler class exists outside the test includes (AGENTS.md, 2.3)
+    z2ui5_cl_ifm_db=>interface_save( VALUE #( name          = c_interface
+                                              direction     = `IN`
+                                              handler_class = `ZCL_ACME_GONE` ) ).
     mv_failed = z2ui5_cl_ifm=>log( interface   = c_interface
                                    payload     = `{"order":"4500000001","customer":"4711"}`
                                    status      = z2ui5_if_ifm_types=>cs_status-failed
@@ -102,6 +118,119 @@ CLASS ltcl_app_msg IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `error`
                                         act = lt_message[ 1 ]-type ).
     cl_abap_unit_assert=>assert_char_cp( exp = `*not stored here*`
+                                         act = lt_message[ 1 ]-text ).
+  ENDMETHOD.
+
+  METHOD app.
+    result = CAST #( test->app( ) ).
+  ENDMETHOD.
+
+  METHOD buttons_failed.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_failed ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_cl_ifm_app_msg=>ty_s_ui( show_edit    = abap_true
+                                                                                   show_restart = abap_true )
+                                        act = app( test )->s_ui ).
+    DATA(lv_xml) = test->view_xml( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_xml CS `Process again` ) ).
+  ENDMETHOD.
+
+  METHOD buttons_processed.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_processed ) ).
+
+    cl_abap_unit_assert=>assert_initial( app( test )->s_ui ).
+  ENDMETHOD.
+
+  METHOD edit_and_save.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_failed ) ).
+
+    test->event( `EDIT` ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_cl_ifm_app_msg=>ty_s_ui( edit      = abap_true
+                                                                                   show_save = abap_true )
+                                        act = app( test )->s_ui ).
+
+    test->set_model( path = `/CONTENT`
+                     val  = `{"order":"4500000001","customer":"4712"}` )->event( `SAVE` ).
+
+    DATA(lt_message) = test->messages( ).
+    cl_abap_unit_assert=>assert_equals( exp = `Saved as version 2`
+                                        act = lt_message[ 1 ]-text ).
+    DATA(lo_app) = app( test ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lo_app->s_head-version ).
+    cl_abap_unit_assert=>assert_equals( exp = z2ui5_cl_ifm_pretty=>json( `{"order":"4500000001","customer":"4712"}` )
+                                        act = lo_app->content ).
+    cl_abap_unit_assert=>assert_false( lo_app->s_ui-edit ).
+    cl_abap_unit_assert=>assert_true( lo_app->s_ui-show_restart ).
+    cl_abap_unit_assert=>assert_equals( exp = `Changed`
+                                        act = lo_app->t_history[ lines( lo_app->t_history ) ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = `{"order":"4500000001","customer":"4712"}`
+                                        act = z2ui5_cl_ifm_db=>content_read( id      = mv_failed
+                                                                             version = 2 )-payload ).
+  ENDMETHOD.
+
+  METHOD save_unchanged.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_failed ) ).
+
+    test->event( `EDIT` )->event( `SAVE` ).
+
+    DATA(lt_message) = test->messages( ).
+    cl_abap_unit_assert=>assert_equals( exp = `No changes`
+                                        act = lt_message[ 1 ]-text ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = app( test )->s_head-version ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm_db=>content_read_all( mv_failed ) ) ).
+  ENDMETHOD.
+
+  METHOD cancel.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_failed ) ).
+    DATA(lv_shown) = app( test )->content.
+
+    test->event( `EDIT` )->set_model( path = `/CONTENT`
+                                      val  = `typed and thrown away` )->event( `CANCEL` ).
+
+    DATA(lo_app) = app( test ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_shown
+                                        act = lo_app->content ).
+    cl_abap_unit_assert=>assert_false( lo_app->s_ui-edit ).
+    cl_abap_unit_assert=>assert_true( lo_app->s_ui-show_edit ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm_db=>content_read_all( mv_failed ) ) ).
+  ENDMETHOD.
+
+  METHOD restart_fails.
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_failed ) ).
+
+    test->event( `RESTART` ).
+
+    DATA(lt_message) = test->messages( ).
+    cl_abap_unit_assert=>assert_equals( exp = `error`
+                                        act = lt_message[ 1 ]-type ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `Failed again: The handler class ZCL_ACME_GONE cannot be created*`
+                                         act = lt_message[ 1 ]-text ).
+    DATA(lo_app) = app( test ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = lo_app->s_head-status ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `The handler class ZCL_ACME_GONE*`
+                                         act = lo_app->s_head-error ).
+    DATA(lv_lines) = lines( lo_app->t_history ).
+    cl_abap_unit_assert=>assert_equals( exp = `Restarted`
+                                        act = lo_app->t_history[ lv_lines - 1 ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = `Failed`
+                                        act = lo_app->t_history[ lv_lines ]-action ).
+  ENDMETHOD.
+
+  METHOD restart_refused.
+    " the button is not there for a processed message - the event is refused all the same
+    DATA(test) = z2ui5_cl_ui5_test=>start( z2ui5_cl_ifm_app_msg=>factory( mv_processed ) ).
+
+    test->event( `RESTART` ).
+
+    DATA(lt_message) = test->messages( ).
+    cl_abap_unit_assert=>assert_equals( exp = `error`
+                                        act = lt_message[ 1 ]-type ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `*only a failed message*`
                                          act = lt_message[ 1 ]-text ).
   ENDMETHOD.
 

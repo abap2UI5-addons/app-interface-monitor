@@ -267,6 +267,18 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   parser, since technical-api has none for this and the framework ships none: JSON by its
   brackets, commas and colons (strings kept), XML by its tags (an element with only text on
   one line); what does not come out even is shown as it is.
+- **2.3** Correct and restart, in the footer of the message: `Edit` makes the content editable,
+  `Save` stores it with `change_payload( )` as a new version (a toast names it; unchanged
+  content stores nothing), `Cancel` puts back what was shown, `Process again` calls
+  `restart( )` and shows `Processed` as a toast or the new error in a box. **What is edited is
+  the content as shown - indented** - and that is what is saved: whitespace between the tokens
+  of JSON, and between the elements of XML, is what changes. Which buttons show is decided in
+  ABAP (`s_ui`, bound to `visible` and `editable`): only for a `FAILED` message stored here
+  (`can_change`), and `Process again` not while the content is being edited. The core refuses
+  anything else anyway (a refused event is an error box). **Tested in the app: only the failing
+  outcome of `Process again`** - no handler class exists outside the test includes before the
+  sample of 6.2, and the handlers of the core's tests cannot be created by name from here; the
+  way to `PROCESSED` is tested in the core (1.8).
 
 ## Needed in technical-api
 
