@@ -170,6 +170,11 @@ Where the TODO left a choice open, the simplest that met its "Done when":
 - **`z2ui5_cx_ifm_error` is in no `RAISING` clause.** It is a `cx_no_check` (technical-api's
   exception), and before 7.55 only subclasses of `cx_static_check` and `cx_dynamic_check` may
   be declared there. What a method raises is said in its ABAP Doc text.
+- **1.5** `z2ui5_if_ifm_message` has, besides the methods the TODO names, `partner( )` - the
+  core reads back what `set_partner( )` set. A key name is kept in upper case, at most 30
+  characters (longer or empty raises); a value is cut at 120 characters and a partner at 60,
+  the lengths of their fields. `add_key` with a name that is there changes its value. The
+  message object writes nothing: `z2ui5_cl_ifm` stores what the handler left in it.
 
 ## Needed in technical-api
 
