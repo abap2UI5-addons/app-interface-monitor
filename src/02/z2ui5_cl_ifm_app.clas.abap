@@ -36,6 +36,8 @@ CLASS z2ui5_cl_ifm_app DEFINITION
         "! the time, in the time zone of the user
         time         TYPE string,
         error        TYPE string,
+        "! ticked for Process again
+        selected     TYPE abap_bool,
       END OF ty_s_row.
     TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
 
@@ -65,6 +67,27 @@ CLASS z2ui5_cl_ifm_app DEFINITION
     "! abap_true while there may be more rows than the table shows
     DATA more_visible TYPE abap_bool.
 
+    TYPES:
+      "! What Process again for the ticked rows came to.
+      BEGIN OF ty_s_restart,
+        processed TYPE i,
+        failed    TYPE i,
+        "! ticked, but not failed - not processed again
+        skipped   TYPE i,
+      END OF ty_s_restart.
+
+    TYPES:
+      "! A message that failed again, with its error.
+      BEGIN OF ty_s_failed,
+        id        TYPE string,
+        interface TYPE string,
+        error     TYPE string,
+      END OF ty_s_failed.
+    TYPES ty_t_failed TYPE STANDARD TABLE OF ty_s_failed WITH EMPTY KEY.
+
+    DATA s_restart TYPE ty_s_restart.
+    DATA t_failed  TYPE ty_t_failed.
+
   PROTECTED SECTION.
     DATA client TYPE REF TO z2ui5_if_client.
 
@@ -83,6 +106,12 @@ CLASS z2ui5_cl_ifm_app DEFINITION
 
     "! search( ) for a return from the message - an error is a message box.
     METHODS refresh.
+
+    "! Processes the ticked failed messages again and shows the result.
+    METHODS restart_many.
+
+    "! The dialog with the result of restart_many( ).
+    METHODS popup_restart.
 
     "! The filter of the core for what the filter bar shows; raises
     "! z2ui5_cx_ifm_error for a date that is no date.
@@ -193,6 +222,18 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
         )->a( n = `items`              v = client->_bind( t_row )
         )->a( n = `noDataText`         v = `No messages`
         )->a( n = `growing`            v = `false`
+        )->a( n = `mode`               v = `MultiSelect`
+
+        )->ele( `headerToolbar`
+            )->ele( `OverflowToolbar`
+                )->tag( `ToolbarSpacer`
+                )->tag( `Button`
+                    )->a( n = `text`    v = `Process again`
+                    )->a( n = `icon`    v = `sap-icon://refresh`
+                    )->a( n = `tooltip` v = `Process the ticked failed messages again`
+                    )->a( n = `press`   v = client->_event( `RESTART_MANY` )
+            )->end(
+        )->end(
 
         )->ele( `columns`
             )->ele( `Column`
@@ -223,7 +264,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
         )->ele( `items`
             )->ele( `ColumnListItem`
-                )->a( n = `type`  v = `Navigation`
+                )->a( n = `type`     v = `Navigation`
+                )->a( n = `selected` v = `{SELECTED}`
                 )->a( n = `press` v = client->_event( val = `SELECT` arg = `${ID}` )
 
                 )->ele( `cells`
@@ -259,6 +301,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
             more( ).
           WHEN `SELECT`.
             select( ).
+          WHEN `RESTART_MANY`.
+            restart_many( ).
         ENDCASE.
       CATCH cx_root INTO DATA(lx_error).
         client->message_box_display( text = lx_error->get_text( )
@@ -312,6 +356,86 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
   METHOD select.
 
     client->nav_app_call( z2ui5_cl_ifm_app_msg=>factory( client->get_event_arg( ) ) ).
+
+  ENDMETHOD.
+
+  METHOD restart_many.
+
+    DATA lt_id TYPE string_table.
+
+    CLEAR s_restart.
+    CLEAR t_failed.
+    LOOP AT t_row REFERENCE INTO DATA(lr_row) WHERE selected = abap_true.
+      IF lr_row->status = z2ui5_if_ifm_types=>cs_status-failed.
+        INSERT lr_row->id INTO TABLE lt_id.
+      ELSE.
+        s_restart-skipped = s_restart-skipped + 1.
+      ENDIF.
+    ENDLOOP.
+    IF lt_id IS INITIAL.
+      client->message_toast_display( `Tick the failed messages to process again` ).
+      RETURN.
+    ENDIF.
+
+    LOOP AT z2ui5_cl_ifm=>restart_many( lt_id ) REFERENCE INTO DATA(lr_result).
+      IF lr_result->processed = abap_true.
+        s_restart-processed = s_restart-processed + 1.
+      ELSE.
+        s_restart-failed = s_restart-failed + 1.
+        READ TABLE t_row REFERENCE INTO lr_row WITH KEY id = lr_result->id.
+        INSERT VALUE #( id        = lr_result->id
+                        interface = COND #( WHEN sy-subrc = 0 THEN lr_row->interface )
+                        error     = lr_result->error ) INTO TABLE t_failed.
+      ENDIF.
+    ENDLOOP.
+
+    " the rows show the new status; the filter stays, the ticks go
+    search( ).
+    popup_restart( ).
+
+  ENDMETHOD.
+
+  METHOD popup_restart.
+
+    DATA(popup) = z2ui5_cl_ui5_view_builder=>factory(
+        )->ele( n = `FragmentDefinition` ns = `core`
+            )->a( n = `xmlns`      v = `sap.m`
+            )->a( n = `xmlns:core` v = `sap.ui.core` ).
+
+    DATA(dialog) = popup->ele( `Dialog`
+        )->a( n = `title`        v = `Process again`
+        )->a( n = `contentWidth` v = `32rem` ).
+
+    dialog->ele( `VBox`
+        )->a( n = `class` v = `sapUiSmallMargin`
+
+        )->tag( `ObjectStatus`
+            )->a( n = `title` v = `Processed`
+            )->a( n = `text`  v = client->_bind( s_restart-processed )
+            )->a( n = `state` v = `Success`
+        )->tag( `ObjectStatus`
+            )->a( n = `title` v = `Failed again`
+            )->a( n = `text`  v = client->_bind( s_restart-failed )
+            )->a( n = `state` v = `Error`
+        )->tag( `ObjectStatus`
+            )->a( n = `title` v = `Not failed, skipped`
+            )->a( n = `text`  v = client->_bind( s_restart-skipped ) ).
+
+    dialog->ele( `List`
+        )->a( n = `items`      v = client->_bind( t_failed )
+        )->a( n = `noDataText` v = `None failed again`
+
+        )->ele( `items`
+            )->tag( `StandardListItem`
+                )->a( n = `title`       v = `{ERROR}`
+                )->a( n = `description` v = `{INTERFACE} {ID}` ).
+
+    dialog->ele( `endButton`
+        )->tag( `Button`
+            )->a( n = `text`  v = `Close`
+            )->a( n = `press` v = client->follow_up_action( z2ui5_if_client=>cs_event-popup_close ) ).
+
+    client->popup_display( popup->stringify( ) ).
 
   ENDMETHOD.
 

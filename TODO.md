@@ -167,7 +167,7 @@ Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
 - [x] **2.3 Correct and restart.** In the message: `Edit` makes the content editable, `Save`
   calls `change_payload( )`, `Process again` calls `restart( )` and shows the new status or the
   new error. Both only for a `FAILED` message that is stored here.
-- [ ] **2.4 Restart many.** Multi-select in the list, `Process again` for the selected failed
+- [x] **2.4 Restart many.** Multi-select in the list, `Process again` for the selected failed
   messages, a result dialog: so many processed, so many failed again.
 - [ ] **2.5 The interfaces: `z2ui5_cl_ifm_app_cfg`.** List, create, change and delete the
   entries of the registry.
