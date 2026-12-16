@@ -70,7 +70,7 @@ A class name has at most 30 characters, a table name at most 16.
   edited here.
   *Done when:* the script reproduces the copies from a technical-api checkout, and the sync
   check fails for a change made only here.
-- [ ] **0.5 `LICENSES-THIRD-PARTY.txt`.** The notice and licence of technical-api for the copies.
+- [x] **0.5 `LICENSES-THIRD-PARTY.txt`.** The notice and licence of technical-api for the copies.
   Whatever is taken over later is added there in the same change.
 - [ ] **0.6 `AGENTS.md` and `CLAUDE.md`.** `AGENTS.md` is the single source of truth: what the
   repository is, the packages, the rules above, build and verify, the decisions taken.
