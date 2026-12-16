@@ -1,0 +1,147 @@
+# AGENTS.md
+
+The single source of truth for whoever changes this repository: the interface monitor, an
+[abap2UI5](https://github.com/abap2UI5/abap2UI5) addon. [README.md](README.md) says what it is
+for, [TODO.md](TODO.md) the tasks it is built by, in their order. What is written here holds;
+where a task left a choice open, the decision taken is under "Decisions".
+
+Everything is in English: code, comments, commit messages, documentation.
+
+## What this repository is
+
+One list for every message that enters or leaves an SAP system: logged, shown with its error,
+corrected and processed again. The core knows no technology; a handler
+(`z2ui5_if_ifm_handler`) processes the messages of one interface, an adapter
+(`z2ui5_if_ifm_adapter`) reads the messages a technology of the standard keeps itself.
+
+| Path | Contents | Names abap2UI5 |
+| --- | --- | --- |
+| `src/00` | The core: message store, status, error handling, restart, the interfaces, the registry of interfaces - and the copies of technical-api | no |
+| `src/01` | The adapters, one class per technology | no |
+| `src/02` | The app | yes |
+| `scripts/` | Downport, unit tests, the core check, the pinned framework | |
+| `.github/scripts/vendor-context.mjs`, `.github/abap-util.json` | The copies of the context class and the exception | |
+
+Folder logic is `PREFIX` (`.abapgit.xml`): the sub-packages are named after the package the
+repository is installed into, with `_00`, `_01`, `_02`.
+
+## Names
+
+| Object | Name |
+| --- | --- |
+| Classes | `z2ui5_cl_ifm_*` |
+| Interfaces | `z2ui5_if_ifm_*` |
+| Exception | `z2ui5_cx_ifm_error` |
+| Tables | `z2ui5_t_ifm_01` ... `z2ui5_t_ifm_05` |
+| Packages | `src/00` core, `src/01` adapters, `src/02` app |
+
+A class name has at most 30 characters, a table name at most 16. abaplint's `object_naming`
+enforces the prefixes. Do not invent other names.
+
+## Rules
+
+1. **main is Standard ABAP from 7.50 on and ABAP Cloud; the branch `702` is generated.**
+   `scripts/downport.mjs` writes it with `abaplint --fix` and `.github/abaplint/abap_702.jsonc`,
+   `npm run check:702` lints a downported copy, the workflow `downport` pushes it to `702` on
+   every push to main. Never commit to `702`, never commit downported source to main.
+2. **Never `RETURNING` together with `EXPORTING` or `CHANGING`** in one method - it does not
+   compile before 7.40 and the downport leaves it as it is. `mix_returning` refuses it.
+3. **No SAP API in the classes.** Everything system-specific goes through
+   `z2ui5_cl_ifm_context`, the copy of the context class of
+   [abap-util/technical-api](https://github.com/abap-util/technical-api) (its
+   [API.md](https://github.com/abap-util/technical-api/blob/main/API.md) lists what there is).
+   A method it lacks is added in technical-api first, with its test there, and then taken over
+   (see "The copies of technical-api"). Until then such a call goes into the one class
+   `z2ui5_cl_ifm_sys`, one small method per call, and is listed under "Needed in
+   technical-api" below - nowhere else.
+4. **All SQL is in `z2ui5_cl_ifm_db`**, nowhere else.
+5. **`src/00` and `src/01` name no class of abap2UI5.** `scripts/core.mjs`
+   (`npm run check:core`) fails for any word `z2ui5_...` in their code that is not an object of
+   this addon.
+6. String literals use backticks; `xsdbool( )`; `NEW #( )`.
+7. Every public method has ABAP Doc and a unit test.
+8. **One task, one change**, in the order of the TODO, with the task ticked in the same
+   change. **Do not widen the scope**: what README lists under "Not in scope" stays out.
+
+## The copies of technical-api
+
+`src/00/z2ui5_cl_ifm_context` and `src/00/z2ui5_cx_ifm_error` are copies of
+`zabaputil_cl_util_util_context` and `zabaputil_cx_util_util_error` of technical-api, at the
+commit `.github/abap-util.json` names. **They are never edited here.**
+
+- `node .github/scripts/vendor-context.mjs <technical-api checkout>` writes them: the context
+  class trimmed to the members the classes of `src/` and their tests name
+  (`z2ui5_cl_ifm_context=>name`), the `class_constructor`, what the exception names, and
+  everything those name in turn.
+- **A class that names a further member of the context class re-runs the script** in the same
+  change, against a checkout at the commit of the manifest - or moves the commit when it takes
+  over a newer technical-api.
+- The workflow `sync` runs the script on that commit and fails for any difference to what is
+  committed, then runs technical-api's `sync-check.mjs`; against technical-api main it only
+  reports.
+- The licence of technical-api is in `LICENSES-THIRD-PARTY.txt`. Whatever is taken over later
+  is added there in the same change.
+- abaplint excludes the copies from the rules that read their own code (`check_subrc`,
+  `dangerous_statement`, `unused_methods`, `unused_types`, `unused_variables`): a finding there
+  is fixed in technical-api.
+
+## Build & verify
+
+```bash
+npm ci
+npm run check        # abaplint at 7.50, as ABAP Cloud, the 7.02 downport of a copy,
+                     # the core check, the abap2UI5 linter
+npm run test:unit    # the ABAP Unit tests in the transpiled backend of abap2UI5
+npm test             # both
+```
+
+- abaplint resolves abap2UI5 from its `main` (the 7.02 lint from its branch `702`). The unit
+  tests run in abap2UI5 at the commit `.github/upstream.json` pins: `scripts/upstream.mjs`
+  checks it out under `.deps/`, downports and transpiles it once per commit, and
+  `scripts/unit.mjs` hands it to the runner `abap2ui5-unit` of `@abap2ui5/mcp-server`. Bump the
+  commit to move on.
+- The tables of `src/` are created in the database of the transpiler (SQLite) when the tests
+  run.
+- **A green run proves that the code parses, lints at 7.50, as ABAP Cloud and downported to
+  7.02, and runs under the transpiler - not that a system activates it.** Say which checks ran.
+  Never write that something was tested on a system when it was not.
+
+### Workflows
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `ci` | pull request, push to main | the three abaplint runs, the core check, the abap2UI5 linter, the unit tests |
+| `downport` | pull request, push to main | the downport, linted at 7.02 - pushed to `702` only on a push to main |
+| `sync` | pull request, push to main | the copies of technical-api against the commit they were taken from |
+
+Every action is pinned to a commit sha, the tag in a comment.
+
+## Conventions of the abapGit files
+
+- Every `.xml` sidecar is UTF-8 **with** a BOM, as abapGit writes it (`xml_bom`).
+- No blank at a line end, no tab, 7-bit ASCII, lines up to 255 characters.
+- The `CLSNAME` in a `.clas.xml` matches the file name (`xml_consistency`).
+
+## Decisions
+
+Where the TODO left a choice open, the simplest that met its "Done when":
+
+- **0.1** The placeholder class `z2ui5_cl_ifm_placeholder` with one test exists only until the
+  core has a class of its own (task 1.1 removes it).
+- **0.2** Rule 5 is checked by a script (`scripts/core.mjs`), not by an abaplint rule: no rule
+  of abaplint restricts what one folder may name.
+- **0.3** The workflow `downport` also runs on a pull request, without its push step, so that a
+  pull request fails for what would break the branch `702`.
+- **0.4** The workflow `sync` does more than abap-pdf's: before technical-api's
+  `sync-check.mjs` (which compares method bodies and declarations) it runs the script and
+  compares the files, so a change of a comment or a type in a copy fails too.
+- **0.5** `LICENSES-THIRD-PARTY.txt` carries the licence of technical-api as its `LICENSE`
+  has it, with its copyright line: the MIT License asks for that notice in every copy.
+
+## Needed in technical-api
+
+Calls the context class lacks, kept in `z2ui5_cl_ifm_sys` until technical-api has them. Each
+is added there with the signature given, with its test, taken over with the script - and then
+removed from `z2ui5_cl_ifm_sys`.
+
+None yet.

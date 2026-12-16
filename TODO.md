@@ -72,7 +72,7 @@ A class name has at most 30 characters, a table name at most 16.
   check fails for a change made only here.
 - [x] **0.5 `LICENSES-THIRD-PARTY.txt`.** The notice and licence of technical-api for the copies.
   Whatever is taken over later is added there in the same change.
-- [ ] **0.6 `AGENTS.md` and `CLAUDE.md`.** `AGENTS.md` is the single source of truth: what the
+- [x] **0.6 `AGENTS.md` and `CLAUDE.md`.** `AGENTS.md` is the single source of truth: what the
   repository is, the packages, the rules above, build and verify, the decisions taken.
   `CLAUDE.md` only points to it.
 
