@@ -55,18 +55,22 @@
     // The rule set of abap2UI5-addons/app-pdf-forms: correctness,
     // portability, SQL, dead weight and the abapGit round trip - no rule of
     // taste. The copies of technical-api (z2ui5_cl_ifm_context,
-    // z2ui5_cx_ifm_error) are excluded where a rule reads their own code:
+    // z2ui5_cx_ifm_error) are excluded where a rule reads their own code and
+    // finds something (check_subrc, cyclic_oo - the context class raises the
+    // exception, which reads the context class -, dangerous_statement,
+    // catch_and_raise, unreachable_code, unnecessary_continue, the unused_*
+    // rules):
     // they are never edited here (AGENTS.md), a finding is fixed in
     // technical-api.
 
     // Correctness - a defect, not a preference
     "ambiguous_statement": true,
-    "catch_and_raise": true,
+    "catch_and_raise": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "check_abstract": true,
     "check_subrc": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "classic_exceptions_overlap": true,
     "clear_exporting_parameters": true,
-    "cyclic_oo": {"exclude": []},
+    "cyclic_oo": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "dangerous_statement": {"exclude": ["z2ui5_cl_ifm_context"]},
     "empty_statement": true,
     "identical_conditions": true,
@@ -85,7 +89,7 @@
     "try_without_catch": true,
     "uncaught_exception": {"exclude": []},
     "unnecessary_return": true,
-    "unreachable_code": true,
+    "unreachable_code": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "use_class_based_exceptions": true,
     "when_others_last": true,
 
@@ -158,6 +162,6 @@
     "literal_exceeds_target": true,
     "sy_tabix_after_read": true,
     "try_cast_empty_catch": true,
-    "unnecessary_continue": true
+    "unnecessary_continue": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]}
   }
 }

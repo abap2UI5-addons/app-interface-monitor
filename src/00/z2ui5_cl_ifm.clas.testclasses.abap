@@ -587,3 +587,146 @@ CLASS ltcl_log IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! restart( ) and restart_many( ): a failed message processed again.
+CLASS ltcl_restart DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_RESTART`.
+
+    DATA mo_handler TYPE REF TO ltd_handler.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS failed_message
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS restart_processed     FOR TESTING.
+    METHODS restart_twice_raises  FOR TESTING.
+    METHODS restart_fails_again   FOR TESTING.
+    METHODS restart_unknown       FOR TESTING.
+    METHODS restart_many          FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_restart IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+    mo_handler = lth_double=>register( interface = c_interface
+                                       mode      = ltd_handler=>cs_mode-fail ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+  ENDMETHOD.
+
+  METHOD failed_message.
+    result = z2ui5_cl_ifm=>process( interface = c_interface
+                                    payload   = `{"customer":"4711"}` ).
+  ENDMETHOD.
+
+  METHOD restart_processed.
+    DATA(lv_id) = failed_message( ).
+    mo_handler->mode = ltd_handler=>cs_mode-ok.
+
+    z2ui5_cl_ifm=>restart( lv_id ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_initial( ls_row-error ).
+    cl_abap_unit_assert=>assert_equals( exp = `{"customer":"4711"}`
+                                        act = mo_handler->payload ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = mo_handler->calls ).
+
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA(lt_action) = VALUE string_table( FOR ls_history IN lt_history ( CONV #( ls_history-action ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `RECEIVED` ) ( `FAILED` ) ( `RESTARTED` ) ( `PROCESSED` ) )
+                                        act = lt_action ).
+    " the handler sees the history up to the restart
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lines( mo_handler->history ) ).
+  ENDMETHOD.
+
+  METHOD restart_twice_raises.
+    DATA(lv_id) = failed_message( ).
+    mo_handler->mode = ltd_handler=>cs_mode-ok.
+    z2ui5_cl_ifm=>restart( lv_id ).
+
+    TRY.
+        z2ui5_cl_ifm=>restart( lv_id ).
+        cl_abap_unit_assert=>fail( `a processed message is not restarted` ).
+      CATCH z2ui5_cx_ifm_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*PROCESSED*`
+                                             act = lx->get_text( ) ).
+    ENDTRY.
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = mo_handler->calls ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = lines( z2ui5_cl_ifm_db=>history_read( lv_id ) ) ).
+  ENDMETHOD.
+
+  METHOD restart_fails_again.
+    DATA(lv_id) = failed_message( ).
+    mo_handler->mode = ltd_handler=>cs_mode-field.
+
+    z2ui5_cl_ifm=>restart( lv_id ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `Customer 4711 does not exist`
+                                        act = ls_row-error ).
+    cl_abap_unit_assert=>assert_equals( exp = `CUSTOMER`
+                                        act = ls_row-error_field ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = lines( z2ui5_cl_ifm_db=>history_read( lv_id ) ) ).
+  ENDMETHOD.
+
+  METHOD restart_unknown.
+    TRY.
+        z2ui5_cl_ifm=>restart( `00000000000000000000000000NOWHERE` ).
+        cl_abap_unit_assert=>fail( `a message that is not stored here is not restarted` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD restart_many.
+    DATA(lv_id_1) = failed_message( ).
+    DATA(lv_id_2) = failed_message( ).
+    mo_handler->mode = ltd_handler=>cs_mode-ok.
+    z2ui5_cl_ifm=>restart( lv_id_2 ).
+    DATA(lv_id_3) = failed_message( ).
+
+    DATA(lt_result) = z2ui5_cl_ifm=>restart_many( VALUE #( ( lv_id_1 ) ( lv_id_2 ) ( lv_id_3 ) ( `00000000000000000000000000NOWHERE` ) ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = lines( lt_result ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_s_restart( id        = lv_id_1
+                                                                                      processed = abap_true
+                                                                                      status    = `PROCESSED` )
+                                        act = lt_result[ 1 ] ).
+    " processed already: not restarted, and said why
+    cl_abap_unit_assert=>assert_equals( exp = lv_id_2
+                                        act = lt_result[ 2 ]-id ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_true
+                                        act = lt_result[ 2 ]-processed ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `*only a failed message*`
+                                         act = lt_result[ 2 ]-error ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_true
+                                        act = lt_result[ 3 ]-processed ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_false
+                                        act = lt_result[ 4 ]-processed ).
+    cl_abap_unit_assert=>assert_initial( lt_result[ 4 ]-status ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `*not stored here*`
+                                         act = lt_result[ 4 ]-error ).
+  ENDMETHOD.
+
+ENDCLASS.

@@ -98,6 +98,32 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The lock module of a message: the generic table lock E_TABLE on
+    "! z2ui5_t_ifm_02 with the id of the message as its key, scope 1.
+    CONSTANTS c_lock_function TYPE string VALUE `ENQUEUE_E_TABLE`.
+
+    "! Processes a failed message again - with its current content version,
+    "! by the handler of its interface, as process( ) does in its steps 2 to 4,
+    "! and with a history entry RESTARTED before them. The message is locked
+    "! while it runs. <strong>restart( ) commits</strong>, as process( ) does.
+    "! Raises z2ui5_cx_ifm_error for a message that is not stored here, is
+    "! not FAILED, or is locked by another user - the message is not touched
+    "! then. A message that fails again does not raise: its status says it.
+    "! @parameter message_id | the id of the message
+    CLASS-METHODS restart
+      IMPORTING
+        message_id TYPE clike.
+
+    "! Restarts many messages, one after the other, each in a LUW of its own
+    "! (restart( )). Never raises.
+    "! @parameter t_message_id | the ids of the messages
+    "! @parameter result       | a row per id, in their order: processed now or not, and why
+    CLASS-METHODS restart_many
+      IMPORTING
+        t_message_id  TYPE string_table
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_restart.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -129,6 +155,26 @@ CLASS z2ui5_cl_ifm DEFINITION
       IMPORTING
         !id        TYPE clike
         !interface TYPE z2ui5_if_ifm_types=>ty_s_interface.
+
+    CLASS-METHODS failed_read
+      IMPORTING
+        !id           TYPE clike
+      RETURNING
+        VALUE(result) TYPE z2ui5_cl_ifm_db=>ty_s_message.
+
+    CLASS-METHODS lock
+      IMPORTING
+        !id TYPE clike.
+
+    CLASS-METHODS unlock
+      IMPORTING
+        !id TYPE clike.
+
+    CLASS-METHODS lock_param
+      IMPORTING
+        !id           TYPE clike
+      RETURNING
+        VALUE(result) TYPE z2ui5_cl_ifm_context=>ty_t_lock_param.
 
     CLASS-METHODS history_add
       IMPORTING
@@ -314,6 +360,97 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
     history_add( id     = result
                  action = z2ui5_if_ifm_types=>cs_action-logged
                  text   = |{ error }| ).
+  ENDMETHOD.
+
+  METHOD restart.
+    " checked before the lock - a message that cannot be restarted is not locked
+    failed_read( message_id ).
+    lock( message_id ).
+    TRY.
+        " again under the lock: someone may have restarted it meanwhile
+        DATA(ls_row) = failed_read( message_id ).
+        DATA(ls_interface) = get_interface( ls_row-interface ).
+        IF ls_interface-handler IS INITIAL.
+          RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+            EXPORTING
+              val = |Interface { ls_interface-name } has no handler class - its messages are not restarted|.
+        ENDIF.
+        history_add( id     = ls_row-id
+                     action = z2ui5_if_ifm_types=>cs_action-restarted ).
+        " kept whatever the handler rolls back
+        z2ui5_cl_ifm_sys=>db_commit( ).
+        run( id        = ls_row-id
+             interface = ls_interface ).
+      CLEANUP.
+        unlock( message_id ).
+    ENDTRY.
+    unlock( message_id ).
+  ENDMETHOD.
+
+  METHOD restart_many.
+    DATA ls_result TYPE z2ui5_if_ifm_types=>ty_s_restart.
+
+    LOOP AT t_message_id INTO DATA(lv_id).
+      CLEAR ls_result.
+      ls_result-id = lv_id.
+      TRY.
+          restart( lv_id ).
+        CATCH cx_root INTO DATA(lx_restart).
+          ls_result-error = error_text( lx_restart ).
+      ENDTRY.
+      DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+      ls_result-status    = condense( ls_row-status ).
+      ls_result-processed = xsdbool( ls_result-status = z2ui5_if_ifm_types=>cs_status-processed ).
+      IF ls_result-error IS INITIAL.
+        ls_result-error = ls_row-error.
+      ENDIF.
+      INSERT ls_result INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD failed_read.
+    result = z2ui5_cl_ifm_db=>message_read( id ).
+    IF result IS INITIAL.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Message { id } is not stored here|.
+    ENDIF.
+    IF result-status <> z2ui5_if_ifm_types=>cs_status-failed.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Message { id } is { condense( result-status ) } - only a failed message is changed or processed again|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD lock.
+    DATA lv_subrc TYPE i.
+    DATA lv_owner TYPE string.
+
+    z2ui5_cl_ifm_context=>lock_call_function( EXPORTING val     = c_lock_function
+                                                        t_param = lock_param( id )
+                                              IMPORTING subrc   = lv_subrc
+                                                        owner   = lv_owner ).
+    " 1 is the one answer that means: someone else holds it. Where there is
+    " no such lock module (ABAP Cloud, the transpiler) the restart goes on
+    " unlocked - AGENTS.md, 1.8
+    IF lv_subrc = 1.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Message { id } is locked by { lv_owner }|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD unlock.
+    z2ui5_cl_ifm_context=>lock_delete( val     = c_lock_function
+                                       t_param = lock_param( id ) ).
+  ENDMETHOD.
+
+  METHOD lock_param.
+    " _SCOPE 1: the lock stays with this program over the commits of the
+    " restart, until unlock( ) - with the default 2 the first commit ends it
+    result = VALUE #( ( name = `TABNAME` value = `Z2UI5_T_IFM_02` )
+                      ( name = `VARKEY`  value = id )
+                      ( name = `_SCOPE`  value = `1` ) ).
   ENDMETHOD.
 
   METHOD run.

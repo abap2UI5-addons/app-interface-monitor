@@ -116,4 +116,17 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
     END OF ty_s_interface.
   TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH EMPTY KEY.
 
+  TYPES:
+    "! What the restart of one message of many came to.
+    BEGIN OF ty_s_restart,
+      id        TYPE string,
+      "! abap_true when the message is processed now
+      processed TYPE abap_bool,
+      "! the status of the message after the restart; empty when there is no such message
+      status    TYPE string,
+      "! why it was not restarted, or the error it failed with again
+      error     TYPE string,
+    END OF ty_s_restart.
+  TYPES ty_t_restart TYPE STANDARD TABLE OF ty_s_restart WITH EMPTY KEY.
+
 ENDINTERFACE.

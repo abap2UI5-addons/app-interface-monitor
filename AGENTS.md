@@ -81,9 +81,10 @@ commit `.github/abap-util.json` names. **They are never edited here.**
   reports.
 - The licence of technical-api is in `LICENSES-THIRD-PARTY.txt`. Whatever is taken over later
   is added there in the same change.
-- abaplint excludes the copies from the rules that read their own code (`check_subrc`,
-  `dangerous_statement`, `unused_methods`, `unused_types`, `unused_variables`): a finding there
-  is fixed in technical-api.
+- abaplint excludes the copies from the rules that read their own code and find something
+  there (`check_subrc`, `cyclic_oo`, `dangerous_statement`, `catch_and_raise`,
+  `unreachable_code`, `unnecessary_continue`, `unused_methods`, `unused_types`,
+  `unused_variables`): a finding there is fixed in technical-api.
 
 ## Build & verify
 
@@ -196,6 +197,22 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   as text. **The name `log` is the built-in function `log( )`**: abaplint's
   `method_overwrites_builtin` does not read `z2ui5_cl_ifm.clas.abap`, and inside that class the
   method is never called bare.
+- **1.8 The lock** is the generic table lock `E_TABLE` of the standard (`ENQUEUE_E_TABLE`,
+  `TABNAME` `Z2UI5_T_IFM_02`, `VARKEY` the message id, `_SCOPE` 1 so that it outlives the
+  commits of the restart), set with the context method `lock_call_function` and released with
+  `lock_delete` - no lock object of its own. Only the answer "locked by another user"
+  (`FOREIGN_LOCK`, subrc 1) stops a restart; where there is no such module - ABAP Cloud, where
+  `E_TABLE` is not released, and the transpiler - the restart runs unlocked, guarded only by
+  the status check under it. **Not tested without a system**: that a second user is refused
+  while the first restarts. A lock object of its own (an `ENQU` object) is the way to a lock
+  on ABAP Cloud - an open point, not in the TODO.
+- **1.8** The history entry `RESTARTED` is committed before the handler runs, so a handler
+  that fails again does not roll it back. A message is checked (stored here, `FAILED`) before
+  the lock and again under it. `restart( )` returns nothing; `restart_many( )` returns per id
+  whether the message is `PROCESSED` now, its status, and why not (the text of the refusal, or
+  the error it failed with again). The checked exception list of the context class grew with
+  the lock: the copies are excluded from `cyclic_oo`, `catch_and_raise`, `unreachable_code`
+  and `unnecessary_continue` as well.
 
 ## Needed in technical-api
 

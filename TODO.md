@@ -122,7 +122,7 @@ A class name has at most 30 characters, a table name at most 16.
 - [x] **1.7 `z2ui5_cl_ifm=>log( )`.** For outbound messages and for callers inside a business
   transaction: stores a message with a given status and error, without calling a handler and
   **without commit** - it is written with the caller's commit.
-- [ ] **1.8 `z2ui5_cl_ifm=>restart( message_id )`.** Only a `FAILED` message; lock the message
+- [x] **1.8 `z2ui5_cl_ifm=>restart( message_id )`.** Only a `FAILED` message; lock the message
   (context `lock_set`), read the current content version, run steps 2 to 4 of 1.6, history
   entry `restarted by`. A locked message raises. `restart_many( t_message_id )` returns per
   message whether it worked.
