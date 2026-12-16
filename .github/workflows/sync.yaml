@@ -1,0 +1,58 @@
+name: sync
+
+# The copies of the context class and the exception (.github/abap-util.json)
+# against the commit of abap-util/technical-api they were taken from: a
+# change made in a copy and not made in the master fails here - twice:
+#
+#   reproduce   .github/scripts/vendor-context.mjs, run on that commit,
+#               writes the copies again; any difference to what is
+#               committed fails (a comment included)
+#   sync-check  technical-api's own check of the method bodies and
+#               declarations against that commit
+#
+# The differences to technical-api's main are reported without failing -
+# take them over with .github/scripts/vendor-context.mjs and move the commit.
+#
+# The actions are pinned to a commit, the tag stays in the comment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '22'
+    - name: Check out technical-api at the commit of the manifest
+      run: |
+        commit=$(node -p "require('./.github/abap-util.json').commit")
+        git init -q "$RUNNER_TEMP/technical-api"
+        cd "$RUNNER_TEMP/technical-api"
+        git remote add origin https://github.com/abap-util/technical-api
+        git fetch -q --depth 1 origin "$commit" main
+        git checkout -q "$commit"
+    - name: The script reproduces the copies
+      run: |
+        node .github/scripts/vendor-context.mjs "$RUNNER_TEMP/technical-api"
+        git status --short src
+        git diff --exit-code -- src
+    - name: Copies against the master they were taken from
+      run: node "$RUNNER_TEMP/technical-api/.github/scripts/sync-check.mjs" --consumer .
+    - name: Report - copies against technical-api main
+      run: |
+        cd "$RUNNER_TEMP/technical-api"
+        git checkout -q origin/main
+        node .github/scripts/sync-check.mjs --consumer "$GITHUB_WORKSPACE" --report

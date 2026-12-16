@@ -1,0 +1,67 @@
+name: ci
+
+# Every check of this repository, none of which needs an SAP system:
+#
+#   abaplint      the source as main has it, at 7.50 and as ABAP Cloud - and
+#                 a copy downported to 7.02, linted at 7.02
+#                 (scripts/downport.mjs), what the branch `702` is
+#   core          src/00 and src/01 name no object of abap2UI5
+#                 (scripts/core.mjs)
+#   abap2ui5lint  the app classes of src/02 and the views they build,
+#                 rendered headless
+#   unit          the ABAP Unit tests in the transpiled backend of abap2UI5
+#                 at the commit .github/upstream.json pins, the tables in its
+#                 database
+#
+# The actions are pinned to a commit, the tag stays in the comment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: abaplint - Standard ABAP 7.50
+        run: npm run check:abap
+      - name: abaplint - ABAP Cloud
+        run: npm run check:cloud
+      - name: abaplint - downported to 7.02, what the branch 702 is
+        run: npm run check:702
+      - name: core and adapters name no object of abap2UI5
+        run: npm run check:core
+      - name: abap2UI5-linter (property gate + headless render)
+        uses: abap2UI5/linter@927aa0c08c98b6216bc6def36fa47c9f860cb5c4 # v0.13.0
+
+  # The ABAP Unit tests in the transpiled backend of abap2UI5 at the commit
+  # .github/upstream.json pins (scripts/unit.mjs)
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: upstream-${{ hashFiles('.github/upstream.json') }}
+      - name: ABAP Unit tests (transpiled backend of abap2UI5, no system)
+        run: npm run test:unit

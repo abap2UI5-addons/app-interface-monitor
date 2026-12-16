@@ -1,0 +1,167 @@
+{
+  "global": {
+    "files": "/src/**/*.*"
+  },
+  "dependencies": [
+    {
+      // the SAP standard objects every release from 7.02 to ABAP Cloud has -
+      // what a class here may name statically
+      "url": "https://github.com/abapedia/steampunk-2305-api-intersect-702",
+      "folder": "/deps",
+      "files": "/src/**/*.*"
+    },
+    {
+      // the abap2UI5 framework the app of src/02 runs on - cloned by abaplint
+      // for dependency resolution (z2ui5_if_app, z2ui5_if_client,
+      // z2ui5_cl_ui5_view_builder). src/00 and src/01 name none of it, which
+      // scripts/core.mjs checks. The key is "branch": abaplint hands the
+      // value to `git clone --branch`
+      "url": "https://github.com/abap2UI5/abap2UI5",
+      "branch": "main",
+      "folder": "/abap2UI5",
+      "files": "/src/0[0-2]/**/*.*"
+    }
+  ],
+  "syntax": {
+    // main is Standard ABAP from 7.50 on and ABAP Cloud
+    // (.github/abaplint/abap_cloud.jsonc lints the same source as Cloud).
+    // The branch 702 is this source downported by `abaplint --fix` with
+    // .github/abaplint/abap_702.jsonc (scripts/downport.mjs)
+    "version": "v750",
+    // own namespace fully checked; unknown SAP-standard objects are void so
+    // the lint does not depend on a full standard-API mirror
+    "errorNamespace": "^(Z|Y)"
+  },
+  "rules": {
+    // no method has RETURNING next to EXPORTING or CHANGING: bad style, and
+    // before 7.40 it does not compile - the downport leaves it as it is
+    "mix_returning": true,
+    "begin_end_names": true,
+    "check_ddic": true,
+    "check_include": true,
+    "check_syntax": true,
+    "global_class": true,
+    "implement_methods": true,
+    "method_implemented_twice": true,
+    "parser_error": true,
+    "superclass_final": true,
+    "unknown_types": true,
+    // classes, interfaces, the five tables and the packages - nothing else
+    "allowed_object_types": {
+      "allowed": ["CLAS", "DEVC", "INTF", "TABL"]
+    },
+    "obsolete_statement": true,
+
+    // The rule set of abap2UI5-addons/app-pdf-forms: correctness,
+    // portability, SQL, dead weight and the abapGit round trip - no rule of
+    // taste. The copies of technical-api (z2ui5_cl_ifm_context,
+    // z2ui5_cx_ifm_error) are excluded where a rule reads their own code and
+    // finds something (check_subrc, cyclic_oo - the context class raises the
+    // exception, which reads the context class -, dangerous_statement,
+    // catch_and_raise, unreachable_code, unnecessary_continue, the unused_*
+    // rules):
+    // they are never edited here (AGENTS.md), a finding is fixed in
+    // technical-api.
+
+    // Correctness - a defect, not a preference
+    "ambiguous_statement": true,
+    "catch_and_raise": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    "check_abstract": true,
+    "check_subrc": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    "classic_exceptions_overlap": true,
+    "clear_exporting_parameters": true,
+    "cyclic_oo": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    "dangerous_statement": {"exclude": ["z2ui5_cl_ifm_context"]},
+    "empty_statement": true,
+    "identical_conditions": true,
+    "identical_contents": true,
+    "identical_descriptions": true,
+    "identical_move": true,
+    "index_completely_contained": true,
+    "invalid_table_index": true,
+    // z2ui5_cl_ifm=>log( ) is the name the TODO and README give; it is
+    // called with its class, never as a bare log( ) inside z2ui5_cl_ifm
+    "method_overwrites_builtin": {"exclude": ["z2ui5_cl_ifm.clas.abap"]},
+    "no_chained_assignment": true,
+    "parser_bad_exceptions": true,
+    "parser_missing_space": true,
+    "sy_modification": true,
+    "try_without_catch": true,
+    "uncaught_exception": {"exclude": []},
+    "unnecessary_return": true,
+    "unreachable_code": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    "use_class_based_exceptions": true,
+    "when_others_last": true,
+
+    // Portability - the code has to survive 7.02, the cloud, and the transpiler
+    "cloud_types": true,
+    "downport": true,
+    "forbidden_void_type": true,
+    "fully_type_constants": true,
+    "fully_type_itabs": true,
+    "inline_data_old_versions": true,
+    "parser_702_chaining": true,
+
+    // SQL - correctness and performance of what reaches the database
+    "db_operation_in_loop": true,
+    "modify_only_own_db_tables": true,
+    "select_add_order_by": {"exclude": []},
+    "select_performance": true,
+    "select_single_full_key": {"exclude": []},
+    // the strict SQL ABAP Cloud requires: @ before a host variable, INTO
+    // last - the downport writes the SQL of 7.02 for the branch 702
+    "sql_escape_host_variables": true,
+    "sql_value_conversion": true,
+    "strict_sql": true,
+    "unsecure_fae": true,
+
+    // Dead weight - shipped, serialized, read by nobody
+    "empty_event": true,
+    "empty_structure": {"exclude": []},
+    "preferred_parameter_ignored": true,
+    "redundant_conversion": true,
+    "superfluous_value": true,
+    "unnecessary_chaining": true,
+    "unnecessary_pragma": {"exclude": []},
+    "unused_ddic": true,
+    "unused_methods": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    // the types of z2ui5_if_ifm_types are the API of the core: the app, the
+    // adapters and the callers use them, not every one the core itself
+    "unused_types": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error", "z2ui5_if_ifm_types"]},
+    "unused_variables": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    "wrong_abapdoc_position": true,
+
+    // The abapGit round trip - the file has to come back byte-identical
+    "colon_missing_space": true,
+    "contains_tab": true,
+    "description_empty": true,
+    "line_break_style": true,
+    "local_testclass_consistency": true,
+    "main_file_contents": true,
+    "xml_consistency": true,
+    // abapGit writes every .xml sidecar UTF-8 WITH a BOM and reads it back
+    // the same way
+    "xml_bom": true,
+    // the ABAP editor strips a trailing blank when it saves
+    "whitespace_end": true,
+    "definitions_top": false,
+    "7bit_ascii": true,
+    "line_length": {
+      "length": 255
+    },
+    // an addon of abap2UI5: its objects carry the framework's prefix and the
+    // short name of the addon, IFM (README, TODO "Names")
+    "object_naming": {
+      "patternKind": "required",
+      "clas": "^Z2UI5_C(L|X)_IFM",
+      "intf": "^Z2UI5_IF_IFM",
+      "tabl": "^Z2UI5_T_IFM_"
+    },
+    "abapdoc_empty": true,
+    "invalid_date_literal": true,
+    "literal_exceeds_target": true,
+    "sy_tabix_after_read": true,
+    "try_cast_empty_catch": true,
+    "unnecessary_continue": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]}
+  }
+}

@@ -1,0 +1,41 @@
+Third-party work in app-interface-monitor.
+
+app-interface-monitor is licensed under the MIT License (see LICENSE). Where
+the work of others is in its classes - copied in and renamed into its own
+names, because ABAP has no dependency management - the notice and the
+licence of that work are given here, as the MIT License asks of every copy.
+Whatever is taken over later is added here in the same change.
+
+============================================================================
+abap-util technical-api  -  MIT
+https://github.com/abap-util/technical-api
+============================================================================
+
+The classes src/00/z2ui5_cl_ifm_context and src/00/z2ui5_cx_ifm_error are
+copies of zabaputil_cl_util_util_context (trimmed to the members the
+classes here name) and zabaputil_cx_util_util_error of technical-api,
+renamed into this namespace by .github/scripts/vendor-context.mjs at the
+commit .github/abap-util.json names. They hold none of the classes
+technical-api itself takes over from others (ajson, S-RTTI).
+
+MIT License
+
+Copyright (c) 2024 oblomov-dev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
