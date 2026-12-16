@@ -190,6 +190,12 @@ Where the TODO left a choice open, the simplest that met its "Done when":
 - **The commit** is `z2ui5_cl_ifm_sys=>db_commit( )` (`COMMIT WORK`) - technical-api has
   `db_rollback`, not its counterpart. The tests that commit are `RISK LEVEL DANGEROUS` and
   remove what they stored (`lth_double=>clear`).
+- **1.7** `log( )` takes the status (default `PROCESSED`, else `RECEIVED` or `FAILED`), the
+  error and its field, a key (stored as `KEY`) and the partner; the interface has to be
+  registered, a handler class it does not need. Its history entry is `LOGGED`, with the error
+  as text. **The name `log` is the built-in function `log( )`**: abaplint's
+  `method_overwrites_builtin` does not read `z2ui5_cl_ifm.clas.abap`, and inside that class the
+  method is never called bare.
 
 ## Needed in technical-api
 

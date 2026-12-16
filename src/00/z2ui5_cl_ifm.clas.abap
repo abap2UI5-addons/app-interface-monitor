@@ -72,6 +72,32 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Stores a message with a given status, without calling a handler and
+    "! <strong>without commit</strong>: it is written with the caller's
+    "! commit, and goes with the caller's rollback. For outbound messages, and
+    "! for callers inside a business transaction. Raises z2ui5_cx_ifm_error
+    "! for an interface that is not registered and for another status than
+    "! RECEIVED, PROCESSED or FAILED.
+    "! @parameter interface   | the name of a registered interface
+    "! @parameter payload     | the content of the message
+    "! @parameter status      | the status: RECEIVED, PROCESSED or FAILED
+    "! @parameter error       | the error, for a failed message
+    "! @parameter error_field | the field the error is about
+    "! @parameter key         | a business key, stored under the name KEY (c_key_name)
+    "! @parameter partner     | the partner the message comes from or goes to
+    "! @parameter result      | the id of the message
+    CLASS-METHODS log
+      IMPORTING
+        !interface    TYPE clike
+        payload       TYPE string
+        !status       TYPE clike DEFAULT z2ui5_if_ifm_types=>cs_status-processed
+        !error        TYPE clike OPTIONAL
+        error_field   TYPE clike OPTIONAL
+        !key          TYPE clike OPTIONAL
+        partner       TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -244,6 +270,50 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
 
     run( id        = result
          interface = ls_interface ).
+  ENDMETHOD.
+
+  METHOD log.
+    DATA(ls_interface) = get_interface( interface ).
+    DATA(lv_status) = to_upper( condense( status ) ).
+    IF lv_status <> z2ui5_if_ifm_types=>cs_status-received
+       AND lv_status <> z2ui5_if_ifm_types=>cs_status-processed
+       AND lv_status <> z2ui5_if_ifm_types=>cs_status-failed.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Status { lv_status } is not RECEIVED, PROCESSED or FAILED|.
+    ENDIF.
+
+    DATA(lv_now) = z2ui5_cl_ifm_context=>time_get_timestamp( ).
+    result = z2ui5_cl_ifm_context=>uuid_get_c32( ).
+
+    DATA(lo_message) = NEW z2ui5_cl_ifm_message( id        = result
+                                                 interface = ls_interface-name
+                                                 payload   = payload
+                                                 partner   = partner ).
+    IF key IS NOT INITIAL.
+      lo_message->z2ui5_if_ifm_message~add_key( name  = c_key_name
+                                                value = key ).
+    ENDIF.
+
+    z2ui5_cl_ifm_db=>message_insert( VALUE #( id          = result
+                                              interface   = ls_interface-name
+                                              direction   = ls_interface-direction
+                                              status      = lv_status
+                                              partner     = lo_message->z2ui5_if_ifm_message~partner( )
+                                              timestamp   = lv_now
+                                              error       = error
+                                              error_field = error_field
+                                              version     = 1 ) ).
+    z2ui5_cl_ifm_db=>content_insert( VALUE #( id        = result
+                                              version   = 1
+                                              payload   = payload
+                                              uname     = z2ui5_cl_ifm_context=>context_get_user_tech( )
+                                              timestamp = lv_now ) ).
+    z2ui5_cl_ifm_db=>key_save( id    = result
+                               t_key = keys_to_rows( lo_message->z2ui5_if_ifm_message~keys( ) ) ).
+    history_add( id     = result
+                 action = z2ui5_if_ifm_types=>cs_action-logged
+                 text   = |{ error }| ).
   ENDMETHOD.
 
   METHOD run.

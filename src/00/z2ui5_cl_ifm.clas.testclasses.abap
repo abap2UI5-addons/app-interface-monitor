@@ -480,3 +480,110 @@ CLASS ltcl_process IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! log( ): a message stored with the caller's LUW.
+CLASS ltcl_log DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_LOG`.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS processed          FOR TESTING.
+    METHODS failed             FOR TESTING.
+    METHODS without_commit     FOR TESTING.
+    METHODS wrong_status       FOR TESTING.
+    METHODS unknown_interface  FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_log IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
+                                     direction = z2ui5_if_ifm_types=>cs_direction-out ) ).
+    z2ui5_cl_ifm_sys=>db_commit( ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+  ENDMETHOD.
+
+  METHOD processed.
+    DATA(lv_id) = z2ui5_cl_ifm=>log( interface = c_interface
+                                     payload   = `<invoice/>`
+                                     key       = `90000001`
+                                     partner   = `Example AG` ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `OUT`
+                                        act = ls_row-direction ).
+    cl_abap_unit_assert=>assert_equals( exp = `Example AG`
+                                        act = ls_row-partner ).
+    cl_abap_unit_assert=>assert_equals( exp = `<invoice/>`
+                                        act = z2ui5_cl_ifm_db=>content_read( id      = lv_id
+                                                                             version = 1 )-payload ).
+    DATA(lt_key) = z2ui5_cl_ifm_db=>key_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `90000001`
+                                        act = lt_key[ 1 ]-value ).
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `LOGGED`
+                                        act = lt_history[ 1 ]-action ).
+  ENDMETHOD.
+
+  METHOD failed.
+    DATA(lv_id) = z2ui5_cl_ifm=>log( interface   = c_interface
+                                     payload     = `<invoice/>`
+                                     status      = z2ui5_if_ifm_types=>cs_status-failed
+                                     error       = `Recipient Example AG is not reachable`
+                                     error_field = `RECIPIENT` ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `Recipient Example AG is not reachable`
+                                        act = ls_row-error ).
+    cl_abap_unit_assert=>assert_equals( exp = `RECIPIENT`
+                                        act = ls_row-error_field ).
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = ls_row-error
+                                        act = lt_history[ 1 ]-text ).
+  ENDMETHOD.
+
+  METHOD without_commit.
+    DATA(lv_id) = z2ui5_cl_ifm=>log( interface = c_interface
+                                     payload   = `<invoice/>` ).
+
+    " the caller's rollback takes the message with it
+    z2ui5_cl_ifm_context=>db_rollback( ).
+
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>message_read( lv_id ) ).
+  ENDMETHOD.
+
+  METHOD wrong_status.
+    TRY.
+        z2ui5_cl_ifm=>log( interface = c_interface
+                           payload   = `<invoice/>`
+                           status    = `LOST` ).
+        cl_abap_unit_assert=>fail( `the status is RECEIVED, PROCESSED or FAILED` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD unknown_interface.
+    TRY.
+        z2ui5_cl_ifm=>log( interface = `TEST_LOG_UNKNOWN`
+                           payload   = `<invoice/>` ).
+        cl_abap_unit_assert=>fail( `an unknown interface raises` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.

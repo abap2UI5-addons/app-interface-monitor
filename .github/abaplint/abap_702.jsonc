@@ -76,7 +76,9 @@
     "identical_move": true,
     "index_completely_contained": true,
     "invalid_table_index": true,
-    "method_overwrites_builtin": true,
+    // z2ui5_cl_ifm=>log( ) is the name the TODO and README give; it is
+    // called with its class, never as a bare log( ) inside z2ui5_cl_ifm
+    "method_overwrites_builtin": {"exclude": ["z2ui5_cl_ifm.clas.abap"]},
     "no_chained_assignment": true,
     "parser_bad_exceptions": true,
     "parser_missing_space": true,
