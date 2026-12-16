@@ -57,7 +57,7 @@ A class name has at most 30 characters, a table name at most 16.
 - [x] **0.2 Packages.** `src/package.devc.xml` and the sub-packages `src/00`, `src/01`,
   `src/02`, each with its `package.devc.xml`, folder logic `PREFIX`.
   *Done when:* abaplint reports no issue on the package files.
-- [ ] **0.3 Workflows.** `ci.yaml` (lint at 7.50, as ABAP Cloud, the 7.02 downport of a copy, the
+- [x] **0.3 Workflows.** `ci.yaml` (lint at 7.50, as ABAP Cloud, the 7.02 downport of a copy, the
   abap2UI5 linter, the unit tests) on every pull request and push to `main`; `downport.yaml`
   pushes the downport to the branch `702` on every push to `main`. Every action pinned to a
   commit sha with the tag as a comment.

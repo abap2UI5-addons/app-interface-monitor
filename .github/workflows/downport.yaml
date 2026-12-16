@@ -1,0 +1,54 @@
+name: downport
+
+# The branch `702`: main downported to NetWeaver 7.02. main is Standard ABAP
+# from 7.50 on and ABAP Cloud; scripts/downport.mjs --write lowers it with
+# `abaplint --fix` (the rule downport, .github/abaplint/abap_702.jsonc),
+# lints the result at 7.02 - and this pushes it to `702` on every push to
+# main. Install main on ABAP Cloud and Standard ABAP from 7.50 on, the
+# branch 702 on every older release.
+#
+# On a pull request the same downport runs and nothing is pushed: what
+# would break the branch 702 fails the pull request.
+#
+# The actions are pinned to a commit, the tag stays in the comment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downport-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  downport:
+    if: github.repository == 'abap2UI5-addons/app-interface-monitor'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      # writes src/ and fails before anything is pushed if the result does
+      # not lint at 7.02
+      - name: Downport to 7.02, linted at 7.02
+        run: node scripts/downport.mjs --write
+      - name: Push it to the branch 702
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git checkout -B 702
+          git add src
+          git diff --staged --quiet || git commit -m "Downport of $GITHUB_SHA to 7.02" -m "Source-Commit: $GITHUB_SHA"
+          git push --force origin 702
