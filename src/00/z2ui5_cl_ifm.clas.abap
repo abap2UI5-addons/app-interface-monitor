@@ -39,9 +39,107 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_interface.
 
+    "! The name of the business key process( ) stores its key under.
+    CONSTANTS c_key_name TYPE string VALUE `KEY`.
+
+    "! Receives a message and processes it - the one call an inbound interface
+    "! makes instead of calling its processing directly.
+    "! <ol>
+    "! <li>The message is stored with status RECEIVED, and committed.</li>
+    "! <li>The handler of the interface processes it.</li>
+    "! <li>No exception: status PROCESSED, history, commit.</li>
+    "! <li>An exception: what the handler did is rolled back, then status
+    "! FAILED with the text of the exception and of its previous ones, the
+    "! field it names, history, commit.</li>
+    "! </ol>
+    "! <strong>process( ) commits</strong> - three times. It is called at the
+    "! entry of an inbound call, with nothing open in the caller's LUW: what
+    "! the caller wrote before is committed with the message, or rolled back
+    "! with the handler's work. A message that fails does not raise: its
+    "! status says it. Raises z2ui5_cx_ifm_error for an interface that is not
+    "! registered or has no handler class - nothing is stored then.
+    "! @parameter interface | the name of a registered interface with a handler class
+    "! @parameter payload   | the content of the message
+    "! @parameter key       | a business key, stored under the name KEY (c_key_name)
+    "! @parameter partner   | the partner the message comes from
+    "! @parameter result    | the id of the message
+    CLASS-METHODS process
+      IMPORTING
+        !interface    TYPE clike
+        payload       TYPE string
+        !key          TYPE clike OPTIONAL
+        partner       TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
+    TYPES:
+      BEGIN OF ty_s_double,
+        class   TYPE string,
+        handler TYPE REF TO z2ui5_if_ifm_handler,
+      END OF ty_s_double.
+    TYPES ty_t_double TYPE STANDARD TABLE OF ty_s_double WITH EMPTY KEY.
+
+    "! The handlers the unit tests give for a class name - a class of a test
+    "! include cannot be found by name. Empty outside of the tests.
+    CLASS-DATA gt_double TYPE ty_t_double.
+
+    CLASS-METHODS handler_create
+      IMPORTING
+        !class        TYPE string
+      RETURNING
+        VALUE(result) TYPE REF TO z2ui5_if_ifm_handler.
+
+    CLASS-METHODS handler_check
+      IMPORTING
+        !class        TYPE string
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! Steps 2 to 4 of process( ): the handler, the status, the commit.
+    CLASS-METHODS run
+      IMPORTING
+        !id        TYPE clike
+        !interface TYPE z2ui5_if_ifm_types=>ty_s_interface.
+
+    CLASS-METHODS history_add
+      IMPORTING
+        !id     TYPE clike
+        !action TYPE string
+        !text   TYPE string OPTIONAL.
+
+    CLASS-METHODS error_text
+      IMPORTING
+        !error        TYPE REF TO cx_root
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS error_field
+      IMPORTING
+        !error        TYPE REF TO cx_root
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS keys_of_rows
+      IMPORTING
+        !rows         TYPE z2ui5_cl_ifm_db=>ty_t_key
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_key.
+
+    CLASS-METHODS keys_to_rows
+      IMPORTING
+        !keys         TYPE z2ui5_if_ifm_types=>ty_t_key
+      RETURNING
+        VALUE(result) TYPE z2ui5_cl_ifm_db=>ty_t_key.
+
+    CLASS-METHODS history_of_rows
+      IMPORTING
+        !rows         TYPE z2ui5_cl_ifm_db=>ty_t_history
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_history.
+
     CLASS-METHODS interface_of_row
       IMPORTING
         !row          TYPE z2ui5_cl_ifm_db=>ty_s_interface
@@ -74,9 +172,7 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
         EXPORTING
           val = |Interface { ls_interface-name }: the direction is IN or OUT, not { ls_interface-direction }|.
     ENDIF.
-    IF ls_interface-handler IS NOT INITIAL
-       AND z2ui5_cl_ifm_context=>rtti_check_class_impl_intf( class = ls_interface-handler
-                                                             intf  = c_handler_interface ) = abap_false.
+    IF ls_interface-handler IS NOT INITIAL AND handler_check( ls_interface-handler ) = abap_false.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
           val = |Interface { ls_interface-name }: class { ls_interface-handler } does not implement { c_handler_interface }|.
@@ -104,6 +200,194 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
   METHOD get_interfaces.
     LOOP AT z2ui5_cl_ifm_db=>interface_read_all( ) REFERENCE INTO DATA(lr_row).
       INSERT interface_of_row( lr_row->* ) INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD process.
+    DATA(ls_interface) = get_interface( interface ).
+    IF ls_interface-handler IS INITIAL.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Interface { ls_interface-name } has no handler class - its messages are logged, not processed|.
+    ENDIF.
+
+    DATA(lv_now) = z2ui5_cl_ifm_context=>time_get_timestamp( ).
+    result = z2ui5_cl_ifm_context=>uuid_get_c32( ).
+
+    " the partner and the key as the message object keeps them
+    DATA(lo_message) = NEW z2ui5_cl_ifm_message( id        = result
+                                                 interface = ls_interface-name
+                                                 payload   = payload
+                                                 partner   = partner ).
+    IF key IS NOT INITIAL.
+      lo_message->z2ui5_if_ifm_message~add_key( name  = c_key_name
+                                                value = key ).
+    ENDIF.
+
+    z2ui5_cl_ifm_db=>message_insert( VALUE #( id        = result
+                                              interface = ls_interface-name
+                                              direction = ls_interface-direction
+                                              status    = z2ui5_if_ifm_types=>cs_status-received
+                                              partner   = lo_message->z2ui5_if_ifm_message~partner( )
+                                              timestamp = lv_now
+                                              version   = 1 ) ).
+    z2ui5_cl_ifm_db=>content_insert( VALUE #( id        = result
+                                              version   = 1
+                                              payload   = payload
+                                              uname     = z2ui5_cl_ifm_context=>context_get_user_tech( )
+                                              timestamp = lv_now ) ).
+    z2ui5_cl_ifm_db=>key_save( id    = result
+                               t_key = keys_to_rows( lo_message->z2ui5_if_ifm_message~keys( ) ) ).
+    history_add( id     = result
+                 action = z2ui5_if_ifm_types=>cs_action-received ).
+    z2ui5_cl_ifm_sys=>db_commit( ).
+
+    run( id        = result
+         interface = ls_interface ).
+  ENDMETHOD.
+
+  METHOD run.
+    DATA lv_action TYPE string.
+    DATA lv_text   TYPE string.
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( id ).
+    DATA(ls_content) = z2ui5_cl_ifm_db=>content_read( id      = ls_row-id
+                                                      version = ls_row-version ).
+    DATA(lt_key) = keys_of_rows( z2ui5_cl_ifm_db=>key_read( ls_row-id ) ).
+    DATA(lt_history) = history_of_rows( z2ui5_cl_ifm_db=>history_read( ls_row-id ) ).
+    DATA(lo_message) = NEW z2ui5_cl_ifm_message( id        = ls_row-id
+                                                 interface = ls_row-interface
+                                                 payload   = ls_content-payload
+                                                 partner   = ls_row-partner
+                                                 t_key     = lt_key
+                                                 t_history = lt_history ).
+
+    TRY.
+        handler_create( interface-handler )->process( lo_message ).
+        ls_row-status = z2ui5_if_ifm_types=>cs_status-processed.
+        CLEAR ls_row-error.
+        CLEAR ls_row-error_field.
+        lv_action = z2ui5_if_ifm_types=>cs_action-processed.
+
+      CATCH cx_root INTO DATA(lx_error).
+        " what the handler wrote goes - the message itself was committed
+        z2ui5_cl_ifm_context=>db_rollback( ).
+        ls_row-status      = z2ui5_if_ifm_types=>cs_status-failed.
+        ls_row-error       = error_text( lx_error ).
+        ls_row-error_field = error_field( lx_error ).
+        lv_action = z2ui5_if_ifm_types=>cs_action-failed.
+        lv_text   = ls_row-error.
+    ENDTRY.
+
+    ls_row-partner = lo_message->z2ui5_if_ifm_message~partner( ).
+    z2ui5_cl_ifm_db=>message_update( ls_row ).
+    z2ui5_cl_ifm_db=>key_save( id    = ls_row-id
+                               t_key = keys_to_rows( lo_message->z2ui5_if_ifm_message~keys( ) ) ).
+    history_add( id     = ls_row-id
+                 action = lv_action
+                 text   = lv_text ).
+    z2ui5_cl_ifm_sys=>db_commit( ).
+  ENDMETHOD.
+
+  METHOD handler_create.
+    DATA lo_object TYPE REF TO object.
+
+    READ TABLE gt_double INTO DATA(ls_double) WITH KEY class = class.
+    IF sy-subrc = 0.
+      result = ls_double-handler.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        CREATE OBJECT lo_object TYPE (class).
+        result ?= lo_object.
+      CATCH cx_root INTO DATA(lx_create).
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val      = |The handler class { class } cannot be created|
+            previous = lx_create.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD handler_check.
+    result = xsdbool( line_exists( gt_double[ class = class ] )
+                      OR z2ui5_cl_ifm_context=>rtti_check_class_impl_intf( class = class
+                                                                           intf  = c_handler_interface ) = abap_true ).
+  ENDMETHOD.
+
+  METHOD history_add.
+    z2ui5_cl_ifm_db=>history_insert( VALUE #( id        = id
+                                              counter   = z2ui5_cl_ifm_db=>history_max_counter( id ) + 1
+                                              timestamp = z2ui5_cl_ifm_context=>time_get_timestamp( )
+                                              uname     = z2ui5_cl_ifm_context=>context_get_user_tech( )
+                                              action    = action
+                                              text      = text ) ).
+  ENDMETHOD.
+
+  METHOD error_text.
+    DATA lv_count TYPE i.
+    DATA lv_last  TYPE string.
+
+    " the exception and its previous ones, each text once
+    DATA(lo_error) = error.
+    WHILE lo_error IS BOUND AND lv_count < 20.
+      lv_count = lv_count + 1.
+      DATA(lv_text) = condense( z2ui5_cx_ifm_error=>get_text_own_by_x( lo_error ) ).
+      IF lv_text IS NOT INITIAL AND lv_text <> lv_last.
+        result = COND #( WHEN result IS INITIAL THEN lv_text ELSE |{ result }; { lv_text }| ).
+        lv_last = lv_text.
+      ENDIF.
+      lo_error = lo_error->previous.
+    ENDWHILE.
+
+    IF result IS INITIAL.
+      result = z2ui5_cl_ifm_context=>rtti_get_classname_by_ref( error ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD error_field.
+    DATA lv_count TYPE i.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    " the first exception of the chain with a public attribute FIELD that is set
+    DATA(lo_error) = error.
+    WHILE lo_error IS BOUND AND lv_count < 20.
+      lv_count = lv_count + 1.
+      ASSIGN lo_error->(`FIELD`) TO <field>.
+      IF sy-subrc = 0.
+        TRY.
+            result = condense( CONV string( <field> ) ).
+          CATCH cx_root.
+            CLEAR result.
+        ENDTRY.
+        IF result IS NOT INITIAL.
+          RETURN.
+        ENDIF.
+      ENDIF.
+      lo_error = lo_error->previous.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD keys_of_rows.
+    LOOP AT rows REFERENCE INTO DATA(lr_row).
+      INSERT VALUE #( name  = condense( lr_row->name )
+                      value = condense( lr_row->value ) ) INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD keys_to_rows.
+    LOOP AT keys REFERENCE INTO DATA(lr_key).
+      INSERT VALUE #( name  = lr_key->name
+                      value = lr_key->value ) INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD history_of_rows.
+    LOOP AT rows REFERENCE INTO DATA(lr_row).
+      INSERT VALUE #( timestamp = lr_row->timestamp
+                      user      = condense( lr_row->uname )
+                      action    = condense( lr_row->action )
+                      text      = lr_row->text ) INTO TABLE result.
     ENDLOOP.
   ENDMETHOD.
 

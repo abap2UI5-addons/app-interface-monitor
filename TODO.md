@@ -106,7 +106,7 @@ A class name has at most 30 characters, a table name at most 16.
 - [x] **1.5 The message.** `z2ui5_if_ifm_message` and its class `z2ui5_cl_ifm_message`: `id( )`,
   `interface( )`, `payload( )`, `add_key( name value )`, `set_partner( )`, `keys( )`,
   `history( )`. The handler gets this object and may add keys while it processes.
-- [ ] **1.6 `z2ui5_if_ifm_handler` and `z2ui5_cl_ifm=>process( )`.** Importing `interface`,
+- [x] **1.6 `z2ui5_if_ifm_handler` and `z2ui5_cl_ifm=>process( )`.** Importing `interface`,
   `payload`, optional `key` and `partner`; returning the message id.
   1. Store the message with status `RECEIVED` and commit.
   2. Create the handler of the interface and call `process( )`.

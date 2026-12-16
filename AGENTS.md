@@ -175,6 +175,21 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   characters (longer or empty raises); a value is cut at 120 characters and a partner at 60,
   the lengths of their fields. `add_key` with a name that is there changes its value. The
   message object writes nothing: `z2ui5_cl_ifm` stores what the handler left in it.
+- **1.6** `z2ui5_if_ifm_handler~process` declares `RAISING cx_static_check`, so a handler may
+  raise its own checked exceptions; `process( )` catches `cx_root`. The error text is the text
+  of every exception of the chain that has one (`get_text_own_by_x` of the exception class),
+  each once, joined by `; `. **An exception names its field by a public attribute `FIELD`**:
+  the first of the chain that has one with a value gives the error field (read dynamically,
+  no API). The key `process( )` takes is stored under the name `KEY`; the handler adds
+  others. An interface without a handler class is refused by `process( )` - nothing is stored.
+  A handler class that cannot be created fails the message, it does not raise.
+- **The handlers of the tests**: a class of a test include cannot be created by name, so
+  `z2ui5_cl_ifm` has the private table `gt_double` (class name to handler instance), filled
+  only by the test helper `lth_double`, its local friend. The registry and the creation of a
+  handler look there first; outside of the tests it is empty.
+- **The commit** is `z2ui5_cl_ifm_sys=>db_commit( )` (`COMMIT WORK`) - technical-api has
+  `db_rollback`, not its counterpart. The tests that commit are `RISK LEVEL DANGEROUS` and
+  remove what they stored (`lth_double=>clear`).
 
 ## Needed in technical-api
 
@@ -182,4 +197,6 @@ Calls the context class lacks, kept in `z2ui5_cl_ifm_sys` until technical-api ha
 is added there with the signature given, with its test, taken over with the script - and then
 removed from `z2ui5_cl_ifm_sys`.
 
-None yet.
+| Method of `z2ui5_cl_ifm_sys` | Signature in technical-api | What it does |
+| --- | --- | --- |
+| `db_commit` | `CLASS-METHODS db_commit.` in `zabaputil_cl_util_util_context`, section Database, next to `db_rollback` | Commits the database changes of the current LUW (`COMMIT WORK`). Its test: a row written, committed, then `db_rollback( )` - the row is still there |

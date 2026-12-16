@@ -65,6 +65,12 @@ CLASS z2ui5_cl_ifm_context DEFINITION
     "! cl_abap_typedescr and the other SAP classes the methods read
     CLASS-METHODS class_constructor.
 
+    " Wraps the ABAP `ROLLBACK WORK` statement so the dependency on the
+    " database transaction control lives in one place and can be ported once
+    " for non-ABAP runtimes (e.g. transpiled JS).
+    "! Rolls back the database changes of the current LUW (ROLLBACK WORK)
+    CLASS-METHODS db_rollback.
+
     TYPES:
       BEGIN OF ty_s_name_value,
         n TYPE string,
@@ -201,6 +207,20 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Current UTC timestamp, long form
+    "! @parameter result | the current moment in UTC, as YYYYMMDDhhmmss with seven decimals
+    CLASS-METHODS time_get_timestampl
+      RETURNING
+        VALUE(result) TYPE timestampl.
+
+    "! The current time stamp in whole seconds, as GET TIME STAMP fills a
+    "! TIMESTAMP: truncated. time_get_timestampl assigned to a TIMESTAMP
+    "! field rounds instead, and can land a second in the future.
+    "! @parameter result | the current moment in UTC, as YYYYMMDDhhmmss
+    CLASS-METHODS time_get_timestamp
+      RETURNING
+        VALUE(result) TYPE timestamp.
+
     "! Removes leading and trailing blanks and tabs - line breaks stay
     "! @parameter val    | the text, or any value that converts to a string; a string keeps its trailing blanks until here
     "! @parameter result | val without the blanks and tabs at both ends; the ones inside stay, a line break stays too
@@ -263,6 +283,13 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the system is ABAP Cloud - decided once by whether the classic DDIC can be described.
+    "! Never raises.
+    "! @parameter result | abap_true on ABAP Cloud, abap_false on a system with the classic DDIC
+    CLASS-METHODS check_abap_cloud
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     " the system fields sy_get hands out, in the types SYST gives them
     TYPES:
       BEGIN OF ty_s_sy,
@@ -288,6 +315,13 @@ CLASS z2ui5_cl_ifm_context DEFINITION
     CLASS-METHODS sy_get
       RETURNING
         VALUE(result) TYPE ty_s_sy.
+
+    "! Technical name of the current user.
+    "! Raises when the name cannot be read on ABAP Cloud.
+    "! @parameter result | the user name as in sy-uname; on ABAP Cloud the technical name CL_ABAP_CONTEXT_INFO answers
+    CLASS-METHODS context_get_user_tech
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! Creates a UUID, 32 characters (cl_system_uuid, then GUID_CREATE).
     "! Raises when neither CL_SYSTEM_UUID nor GUID_CREATE gives a UUID.
@@ -678,6 +712,9 @@ CLASS z2ui5_cl_ifm_context DEFINITION
 
     CLASS-DATA mt_attri_cache TYPE HASHED TABLE OF ty_s_attri_cache WITH UNIQUE KEY absolute_name.
 
+    CLASS-DATA gv_check_cloud TYPE abap_bool.
+    CLASS-DATA gv_check_cloud_cached TYPE abap_bool.
+
     " Guards uuid_get_c32 against re-entering itself through the exception it
     " raises (z2ui5_cx_ifm_error reads a uuid for its full report).
     CLASS-DATA gv_uuid_failed TYPE abap_bool.
@@ -734,6 +771,12 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
     cv_typedescr_kind_elem           = cl_abap_typedescr=>kind_elem.
     cv_typedescr_kind_ref            = cl_abap_typedescr=>kind_ref.
     cv_objectdescr_public            = cl_abap_objectdescr=>public.
+
+  ENDMETHOD.
+
+  METHOD db_rollback.
+
+    ROLLBACK WORK.
 
   ENDMETHOD.
 
@@ -918,6 +961,14 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
                       t_attri       = result ) INTO TABLE mt_attri_cache.
     ENDIF.
 
+  ENDMETHOD.
+
+  METHOD time_get_timestamp.
+    GET TIME STAMP FIELD result.
+  ENDMETHOD.
+
+  METHOD time_get_timestampl.
+    GET TIME STAMP FIELD result.
   ENDMETHOD.
 
   METHOD unassign_data.
@@ -1591,6 +1642,52 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
   " ========== Background Job ==========
 
   " ========== Email ==========
+
+  METHOD context_get_user_tech.
+
+    TRY.
+
+        DATA(lv_result) = VALUE string( ).
+        DATA(lv_class) = `CL_ABAP_CONTEXT_INFO`.
+
+        IF check_abap_cloud( ).
+          CALL METHOD (lv_class)=>(`GET_USER_TECHNICAL_NAME`)
+            RECEIVING
+              rv_technical_name = lv_result.
+        ELSE.
+          " the technical name, as the cloud branch answers it - this branch
+          " asked for the business partner id, which is another value and
+          " needs a class that older releases do not have
+          lv_result = sy-uname.
+        ENDIF.
+
+        result = lv_result.
+
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            previous = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD check_abap_cloud.
+
+    IF gv_check_cloud_cached = abap_true.
+      result = gv_check_cloud.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        cl_abap_typedescr=>describe_by_name( `T100` ).
+        gv_check_cloud = abap_false.
+      CATCH cx_root.
+        gv_check_cloud = abap_true.
+    ENDTRY.
+    gv_check_cloud_cached = abap_true.
+    result = gv_check_cloud.
+
+  ENDMETHOD.
 
   METHOD sy_get.
 

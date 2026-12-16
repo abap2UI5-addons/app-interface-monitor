@@ -1,3 +1,181 @@
+" Gives z2ui5_cl_ifm the handlers of the tests: a class of a test include
+" cannot be created by name.
+CLASS lth_double DEFINITION DEFERRED.
+CLASS z2ui5_cl_ifm DEFINITION LOCAL FRIENDS lth_double.
+
+
+"! An exception that names the field its error is about.
+CLASS lcx_field DEFINITION FINAL
+  INHERITING FROM cx_static_check.
+
+  PUBLIC SECTION.
+    DATA field TYPE string READ-ONLY.
+
+    METHODS constructor
+      IMPORTING
+        !text  TYPE string
+        !field TYPE string.
+
+    METHODS if_message~get_text REDEFINITION.
+
+  PRIVATE SECTION.
+    DATA mv_text TYPE string.
+
+ENDCLASS.
+
+
+CLASS lcx_field IMPLEMENTATION.
+
+  METHOD constructor ##ADT_SUPPRESS_GENERATION.
+    super->constructor( ).
+    mv_text    = text.
+    me->field  = field.
+  ENDMETHOD.
+
+  METHOD if_message~get_text.
+    result = mv_text.
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+"! The handler of the tests - what it does is set by its mode.
+CLASS ltd_handler DEFINITION FINAL.
+
+  PUBLIC SECTION.
+    INTERFACES z2ui5_if_ifm_handler.
+
+    CONSTANTS:
+      BEGIN OF cs_mode,
+        "! processes, adds the key SUPPLIER and sets the partner
+        ok         TYPE string VALUE `OK`,
+        "! raises an exception with a previous one
+        fail       TYPE string VALUE `FAIL`,
+        "! writes an interface TEST_IFM_WRITTEN, then raises
+        write_fail TYPE string VALUE `WRITE_FAIL`,
+        "! raises an exception that names the field CUSTOMER
+        field      TYPE string VALUE `FIELD`,
+        "! raises when the content is `bad`, processes any other content
+        payload    TYPE string VALUE `PAYLOAD`,
+      END OF cs_mode.
+
+    CONSTANTS c_written TYPE string VALUE `TEST_IFM_WRITTEN`.
+
+    DATA mode TYPE string.
+    "! the content of the last message processed
+    DATA payload TYPE string.
+    "! the history of the last message processed, as the handler got it
+    DATA history TYPE z2ui5_if_ifm_types=>ty_t_history.
+    "! the number of messages processed
+    DATA calls TYPE i.
+
+    METHODS constructor
+      IMPORTING
+        !mode TYPE string.
+
+ENDCLASS.
+
+
+CLASS ltd_handler IMPLEMENTATION.
+
+  METHOD constructor.
+    me->mode = mode.
+  ENDMETHOD.
+
+  METHOD z2ui5_if_ifm_handler~process.
+    calls   = calls + 1.
+    payload = message->payload( ).
+    history = message->history( ).
+
+    CASE mode.
+      WHEN cs_mode-ok.
+        message->add_key( name  = `SUPPLIER`
+                          value = `Example AG` ).
+        message->set_partner( `ACME GmbH` ).
+
+      WHEN cs_mode-fail.
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val      = `Order could not be posted`
+            previous = NEW z2ui5_cx_ifm_error( `Customer 4711 does not exist` ).
+
+      WHEN cs_mode-write_fail.
+        z2ui5_cl_ifm_db=>interface_save( VALUE #( name = c_written ) ).
+        message->add_key( name  = `WRITTEN`
+                          value = `X` ).
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val = `Failed after a write`.
+
+      WHEN cs_mode-field.
+        RAISE EXCEPTION TYPE lcx_field
+          EXPORTING
+            text  = `Customer 4711 does not exist`
+            field = `CUSTOMER`.
+
+      WHEN cs_mode-payload.
+        IF payload = `bad`.
+          RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+            EXPORTING
+              val = `The content is bad`.
+        ENDIF.
+
+    ENDCASE.
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+"! Sets and clears the handlers of the tests, and what the tests store.
+CLASS lth_double DEFINITION FINAL.
+
+  PUBLIC SECTION.
+    "! Registers an interface whose handler class is a test handler.
+    CLASS-METHODS register
+      IMPORTING
+        !interface    TYPE string
+        !mode         TYPE string
+      RETURNING
+        VALUE(result) TYPE REF TO ltd_handler.
+
+    "! Removes the interface, its messages and every test handler, and commits.
+    CLASS-METHODS clear
+      IMPORTING
+        !interface TYPE string.
+
+ENDCLASS.
+
+
+CLASS lth_double IMPLEMENTATION.
+
+  METHOD register.
+    DATA(lv_class) = |LTD_HANDLER_{ interface }|.
+    result = NEW #( mode ).
+    DELETE z2ui5_cl_ifm=>gt_double WHERE class = lv_class.
+    INSERT VALUE #( class   = lv_class
+                    handler = result ) INTO TABLE z2ui5_cl_ifm=>gt_double.
+    z2ui5_cl_ifm=>register( VALUE #( name      = interface
+                                     direction = z2ui5_if_ifm_types=>cs_direction-in
+                                     handler   = lv_class ) ).
+  ENDMETHOD.
+
+  METHOD clear.
+    DATA lt_range TYPE z2ui5_cl_ifm_db=>ty_r_id.
+
+    LOOP AT z2ui5_cl_ifm_db=>message_ids_before( interface = interface
+                                                 timestamp = '99991231235959' ) INTO DATA(lv_id).
+      INSERT VALUE #( sign = `I` option = `EQ` low = lv_id ) INTO TABLE lt_range.
+    ENDLOOP.
+    z2ui5_cl_ifm_db=>message_delete( lt_range ).
+    z2ui5_cl_ifm_db=>interface_delete( interface ).
+    z2ui5_cl_ifm_db=>interface_delete( ltd_handler=>c_written ).
+    CLEAR z2ui5_cl_ifm=>gt_double.
+    z2ui5_cl_ifm_sys=>db_commit( ).
+  ENDMETHOD.
+
+ENDCLASS.
+
+
 "! The registry of interfaces.
 CLASS ltcl_registry DEFINITION FINAL
   FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
@@ -114,6 +292,191 @@ CLASS ltcl_registry IMPLEMENTATION.
     DATA(lt_interface) = z2ui5_cl_ifm=>get_interfaces( ).
 
     cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lt_interface[ name = c_interface ] ) ) ).
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+"! process( ): store, process, and the status of what happened.
+CLASS ltcl_process DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_PROCESS`.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS register_handler           FOR TESTING.
+    METHODS processed                  FOR TESTING.
+    METHODS failed_with_text           FOR TESTING.
+    METHODS failed_rolls_back          FOR TESTING.
+    METHODS failed_with_field          FOR TESTING.
+    METHODS failed_handler_not_created FOR TESTING.
+    METHODS unknown_interface          FOR TESTING.
+    METHODS interface_without_handler  FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_process IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+  ENDMETHOD.
+
+  METHOD register_handler.
+    lth_double=>register( interface = c_interface
+                          mode      = ltd_handler=>cs_mode-ok ).
+
+    cl_abap_unit_assert=>assert_equals( exp = |LTD_HANDLER_{ c_interface }|
+                                        act = z2ui5_cl_ifm=>get_interface( c_interface )-handler ).
+  ENDMETHOD.
+
+  METHOD processed.
+    DATA(lo_handler) = lth_double=>register( interface = c_interface
+                                             mode      = ltd_handler=>cs_mode-ok ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{"order":"4500000001"}`
+                                         key       = `4500000001` ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 32
+                                        act = strlen( lv_id ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `{"order":"4500000001"}`
+                                        act = lo_handler->payload ).
+    " the handler sees the history so far
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( lo_handler->history ) ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `IN`
+                                        act = ls_row-direction ).
+    cl_abap_unit_assert=>assert_equals( exp = `ACME GmbH`
+                                        act = ls_row-partner ).
+    cl_abap_unit_assert=>assert_initial( ls_row-error ).
+    cl_abap_unit_assert=>assert_not_initial( ls_row-timestamp ).
+
+    DATA(lt_key) = z2ui5_cl_ifm_db=>key_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_key ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `4500000001`
+                                        act = lt_key[ name = `KEY` ]-value ).
+    cl_abap_unit_assert=>assert_equals( exp = `Example AG`
+                                        act = lt_key[ name = `SUPPLIER` ]-value ).
+
+    cl_abap_unit_assert=>assert_equals( exp = `{"order":"4500000001"}`
+                                        act = z2ui5_cl_ifm_db=>content_read( id      = lv_id
+                                                                             version = 1 )-payload ).
+
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_history ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `RECEIVED`
+                                        act = lt_history[ 1 ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
+                                        act = lt_history[ 2 ]-action ).
+  ENDMETHOD.
+
+  METHOD failed_with_text.
+    lth_double=>register( interface = c_interface
+                          mode      = ltd_handler=>cs_mode-fail ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{}`
+                                         partner   = `ACME GmbH` ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `Order could not be posted; Customer 4711 does not exist`
+                                        act = ls_row-error ).
+    cl_abap_unit_assert=>assert_equals( exp = `ACME GmbH`
+                                        act = ls_row-partner ).
+    cl_abap_unit_assert=>assert_initial( ls_row-error_field ).
+
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = lt_history[ 2 ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = ls_row-error
+                                        act = lt_history[ 2 ]-text ).
+  ENDMETHOD.
+
+  METHOD failed_rolls_back.
+    lth_double=>register( interface = c_interface
+                          mode      = ltd_handler=>cs_mode-write_fail ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{}` ).
+
+    " what the handler wrote is gone ...
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>interface_read( ltd_handler=>c_written ) ).
+    " ... the message is kept, with its status and the keys the handler added
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = z2ui5_cl_ifm_db=>message_read( lv_id )-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `Failed after a write`
+                                        act = z2ui5_cl_ifm_db=>message_read( lv_id )-error ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm_db=>key_read( lv_id ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm_db=>content_read_all( lv_id ) ) ).
+  ENDMETHOD.
+
+  METHOD failed_with_field.
+    lth_double=>register( interface = c_interface
+                          mode      = ltd_handler=>cs_mode-field ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{}` ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `Customer 4711 does not exist`
+                                        act = ls_row-error ).
+    cl_abap_unit_assert=>assert_equals( exp = `CUSTOMER`
+                                        act = ls_row-error_field ).
+  ENDMETHOD.
+
+  METHOD failed_handler_not_created.
+    z2ui5_cl_ifm_db=>interface_save( VALUE #( name          = c_interface
+                                              direction     = `IN`
+                                              handler_class = `ZCL_ACME_GONE` ) ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{}` ).
+
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_row-status ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `The handler class ZCL_ACME_GONE cannot be created*`
+                                         act = ls_row-error ).
+  ENDMETHOD.
+
+  METHOD unknown_interface.
+    TRY.
+        z2ui5_cl_ifm=>process( interface = c_interface
+                               payload   = `{}` ).
+        cl_abap_unit_assert=>fail( `an unknown interface raises` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD interface_without_handler.
+    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
+                                     direction = `OUT` ) ).
+    TRY.
+        z2ui5_cl_ifm=>process( interface = c_interface
+                               payload   = `{}` ).
+        cl_abap_unit_assert=>fail( `an interface without a handler raises` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>message_ids_before( interface = c_interface
+                                                                              timestamp = '99991231235959' ) ).
   ENDMETHOD.
 
 ENDCLASS.
