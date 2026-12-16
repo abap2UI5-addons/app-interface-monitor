@@ -730,3 +730,106 @@ CLASS ltcl_restart IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! change_payload( ): a new content version of a failed message.
+CLASS ltcl_change DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_CHANGE`.
+
+    DATA mo_handler TYPE REF TO ltd_handler.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS new_version            FOR TESTING.
+    METHODS restart_takes_new      FOR TESTING.
+    METHODS processed_not_changed  FOR TESTING.
+    METHODS unknown_not_changed    FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_change IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+    mo_handler = lth_double=>register( interface = c_interface
+                                       mode      = ltd_handler=>cs_mode-payload ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+  ENDMETHOD.
+
+  METHOD new_version.
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `bad` ).
+
+    DATA(lv_version) = z2ui5_cl_ifm=>change_payload( message_id = lv_id
+                                                     payload    = `good` ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lv_version ).
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = ls_row-version ).
+    " still failed: a change does not process
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_row-status ).
+
+    DATA(lt_content) = z2ui5_cl_ifm_db=>content_read_all( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_content ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `bad`
+                                        act = lt_content[ 1 ]-payload ).
+    cl_abap_unit_assert=>assert_equals( exp = `good`
+                                        act = lt_content[ 2 ]-payload ).
+    cl_abap_unit_assert=>assert_not_initial( lt_content[ 2 ]-timestamp ).
+
+    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `CHANGED`
+                                        act = lt_history[ lines( lt_history ) ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = `Version 2`
+                                        act = lt_history[ lines( lt_history ) ]-text ).
+  ENDMETHOD.
+
+  METHOD restart_takes_new.
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `bad` ).
+    z2ui5_cl_ifm=>change_payload( message_id = lv_id
+                                  payload    = `good` ).
+
+    z2ui5_cl_ifm=>restart( lv_id ).
+
+    cl_abap_unit_assert=>assert_equals( exp = `good`
+                                        act = mo_handler->payload ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
+                                        act = z2ui5_cl_ifm_db=>message_read( lv_id )-status ).
+  ENDMETHOD.
+
+  METHOD processed_not_changed.
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `good` ).
+    TRY.
+        z2ui5_cl_ifm=>change_payload( message_id = lv_id
+                                      payload    = `other` ).
+        cl_abap_unit_assert=>fail( `only a failed message is changed` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm_db=>content_read_all( lv_id ) ) ).
+  ENDMETHOD.
+
+  METHOD unknown_not_changed.
+    TRY.
+        z2ui5_cl_ifm=>change_payload( message_id = `00000000000000000000000000NOWHERE`
+                                      payload    = `other` ).
+        cl_abap_unit_assert=>fail( `a message that is not stored here is not changed` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.

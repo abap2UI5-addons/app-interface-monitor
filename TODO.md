@@ -128,7 +128,7 @@ A class name has at most 30 characters, a table name at most 16.
   message whether it worked.
   *Done when:* a test restarts a failed message to processed, and a second restart of the same
   message raises.
-- [ ] **1.9 `z2ui5_cl_ifm=>change_payload( message_id payload )`.** Only a `FAILED` message. The
+- [x] **1.9 `z2ui5_cl_ifm=>change_payload( message_id payload )`.** Only a `FAILED` message. The
   new content is a new version in `z2ui5_t_ifm_04`; the old ones stay. History entry
   `changed by`.
 - [ ] **1.10 `z2ui5_cl_ifm=>search( filter )` and `=>read( message_id )`.** `search` returns

@@ -210,9 +210,13 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   that fails again does not roll it back. A message is checked (stored here, `FAILED`) before
   the lock and again under it. `restart( )` returns nothing; `restart_many( )` returns per id
   whether the message is `PROCESSED` now, its status, and why not (the text of the refusal, or
-  the error it failed with again). The checked exception list of the context class grew with
-  the lock: the copies are excluded from `cyclic_oo`, `catch_and_raise`, `unreachable_code`
+  the error it failed with again). The copy of the context class grew with the lock
+  functions: the copies are excluded from `cyclic_oo`, `catch_and_raise`, `unreachable_code`
   and `unnecessary_continue` as well.
+- **1.9** `change_payload( )` locks the message as `restart( )` does, writes the next version
+  with the user and the time, moves the message's current version to it, adds the history
+  entry `CHANGED` with the text `Version <n>`, commits, and returns the number of the new
+  version. It does not process the message.
 
 ## Needed in technical-api
 

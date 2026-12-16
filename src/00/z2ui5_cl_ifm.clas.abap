@@ -124,6 +124,22 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_restart.
 
+    "! Corrects the content of a failed message: the new content is a new
+    "! version, the old ones stay, and the history says who changed it. The
+    "! message is locked while it is changed. <strong>change_payload( )
+    "! commits.</strong> The message is not processed - restart( ) does that.
+    "! Raises z2ui5_cx_ifm_error for a message that is not stored here, is not
+    "! FAILED, or is locked by another user.
+    "! @parameter message_id | the id of the message
+    "! @parameter payload    | the new content
+    "! @parameter result     | the number of the new version
+    CLASS-METHODS change_payload
+      IMPORTING
+        message_id    TYPE clike
+        payload       TYPE string
+      RETURNING
+        VALUE(result) TYPE i.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -406,6 +422,29 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
       ENDIF.
       INSERT ls_result INTO TABLE result.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD change_payload.
+    failed_read( message_id ).
+    lock( message_id ).
+    TRY.
+        DATA(ls_row) = failed_read( message_id ).
+        ls_row-version = ls_row-version + 1.
+        z2ui5_cl_ifm_db=>content_insert( VALUE #( id        = ls_row-id
+                                                  version   = ls_row-version
+                                                  payload   = payload
+                                                  uname     = z2ui5_cl_ifm_context=>context_get_user_tech( )
+                                                  timestamp = z2ui5_cl_ifm_context=>time_get_timestamp( ) ) ).
+        z2ui5_cl_ifm_db=>message_update( ls_row ).
+        history_add( id     = ls_row-id
+                     action = z2ui5_if_ifm_types=>cs_action-changed
+                     text   = |Version { ls_row-version }| ).
+        z2ui5_cl_ifm_sys=>db_commit( ).
+        result = ls_row-version.
+      CLEANUP.
+        unlock( message_id ).
+    ENDTRY.
+    unlock( message_id ).
   ENDMETHOD.
 
   METHOD failed_read.
