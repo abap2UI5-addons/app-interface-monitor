@@ -176,17 +176,32 @@ CLASS ltcl_app IMPLEMENTATION.
   METHOD select.
     DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
     DATA(lv_id) = mt_id[ lines( mt_id ) ].
+    test->set_model( path = `/S_FILTER/INTERFACE`
+                     val  = c_interface
+        )->set_model( path = `/S_FILTER/STATUS`
+                      val  = z2ui5_if_ifm_types=>cs_status-failed
+        )->event( `FILTER` ).
 
     test->event( val   = `SELECT`
                  t_arg = VALUE #( ( lv_id ) ) ).
 
-    DATA(lt_message) = test->messages( ).
+    " the message is on screen ...
+    DATA(lo_message) = CAST z2ui5_cl_ifm_app_msg( test->nav_called( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_id
+                                        act = lo_message->s_head-id ).
+    cl_abap_unit_assert=>assert_true( xsdbool( test->view_xml( ) CS `ObjectHeader` ) ).
+
+    " ... and back in the list the filter is kept
+    test->leave( ).
+
+    DATA(lo_app) = app( test ).
+    cl_abap_unit_assert=>assert_equals( exp = c_interface
+                                        act = lo_app->s_filter-interface ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = lo_app->s_filter-status ).
     cl_abap_unit_assert=>assert_equals( exp = 1
-                                        act = lines( lt_message ) ).
-    cl_abap_unit_assert=>assert_equals( exp = |Message { lv_id }|
-                                        act = lt_message[ 1 ]-title ).
-    cl_abap_unit_assert=>assert_char_cp( exp = |{ c_interface }, Failed: Customer 4711 does not exist|
-                                         act = lt_message[ 1 ]-text ).
+                                        act = lines( lo_app->t_row ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( test->view_xml( ) CS `SegmentedButton` ) ).
   ENDMETHOD.
 
 ENDCLASS.

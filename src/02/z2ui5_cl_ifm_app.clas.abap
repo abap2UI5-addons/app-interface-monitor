@@ -81,6 +81,9 @@ CLASS z2ui5_cl_ifm_app DEFINITION
     "! Opens the message of the row pressed.
     METHODS select.
 
+    "! search( ) for a return from the message - an error is a message box.
+    METHODS refresh.
+
     "! The filter of the core for what the filter bar shows; raises
     "! z2ui5_cx_ifm_error for a date that is no date.
     METHODS filter
@@ -111,6 +114,10 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
     me->client = client.
     IF client->check_on_init( ).
       model_init( ).
+      view_display( ).
+    ELSEIF client->check_on_nav_back( ).
+      " back from a message: the filter stays, the rows are read again
+      refresh( ).
       view_display( ).
     ELSEIF client->check_on_navigated( ).
       view_display( ).
@@ -304,12 +311,18 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD select.
 
-    DATA(ls_detail) = z2ui5_cl_ifm=>read( client->get_event_arg( ) ).
-    DATA(ls_message) = ls_detail-message.
-    client->message_box_display(
-        text  = |{ ls_message-interface }, { to_mixed( ls_message-status ) }| &&
-                COND #( WHEN ls_message-error IS NOT INITIAL THEN |: { ls_message-error }| )
-        title = |Message { ls_message-id }| ).
+    client->nav_app_call( z2ui5_cl_ifm_app_msg=>factory( client->get_event_arg( ) ) ).
+
+  ENDMETHOD.
+
+  METHOD refresh.
+
+    TRY.
+        search( ).
+      CATCH cx_root INTO DATA(lx_error).
+        client->message_box_display( text = lx_error->get_text( )
+                                     type = `error` ).
+    ENDTRY.
 
   ENDMETHOD.
 

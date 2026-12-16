@@ -161,7 +161,7 @@ Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
   opens the message.
   *Done when:* unit tests drive the app through the events filter, more and select; the
   abap2UI5 linter is green.
-- [ ] **2.2 The message: `z2ui5_cl_ifm_app_msg`.** Header (status, interface, partner, time), the
+- [x] **2.2 The message: `z2ui5_cl_ifm_app_msg`.** Header (status, interface, partner, time), the
   error with its field, the keys, the content - indented when it is JSON or XML - and the
   history. Navigation back to the list keeps the filter.
 - [ ] **2.3 Correct and restart.** In the message: `Edit` makes the content editable, `Save`

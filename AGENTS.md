@@ -254,9 +254,19 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   (`All (n)` and one item per status - choosing one searches); the table (status with its
   value state, interface, partner, time in the time zone of the user, error); `More` adds the
   next page of 50 (`c_page_size`) and shows while the last page was full. An error of an event
-  (a date that is no date) is a message box. **A press on a row shows the message in a message
-  box for now** - the message app of 2.2 does not exist yet; 2.2 replaces the box by the
-  navigation to it.
+  (a date that is no date) is a message box. A press on a row opens the message (2.2; in 2.1 it
+  was a message box, before the message app existed).
+- **2.2** The message `z2ui5_cl_ifm_app_msg`, made by `factory( message_id )` and called with
+  `nav_app_call( )`: an `ObjectHeader` (interface, direction, status with its value state,
+  partner, time, id), the error as a `MessageStrip` with the field under it, the keys, the
+  current content version in a read-only `TextArea`, and the history (time, user, action,
+  text). The back button is `_event_nav_app_leave( )`. Back in the list (`check_on_nav_back`,
+  an arm of its own before `check_on_navigated`) the filter is as it was and the first page is
+  read again, so a status changed meanwhile shows. A message that cannot be read is an error
+  box. **Indenting** is `z2ui5_cl_ifm_pretty` in `src/00` - a walk over the characters, no
+  parser, since technical-api has none for this and the framework ships none: JSON by its
+  brackets, commas and colons (strings kept), XML by its tags (an element with only text on
+  one line); what does not come out even is shown as it is.
 
 ## Needed in technical-api
 
