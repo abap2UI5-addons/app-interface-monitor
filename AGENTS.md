@@ -279,6 +279,13 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   outcome of `Process again`** - no handler class exists outside the test includes before the
   sample of 6.2, and the handlers of the core's tests cannot be created by name from here; the
   way to `PROCESSED` is tested in the core (1.8).
+- **2.4** Restart many: the table of the list is a `MultiSelect`, the ticks are the row field
+  `SELECTED`, bound; `Process again` in the header toolbar of the table hands the ticked
+  `FAILED` rows to `restart_many( )` - a ticked row of another status is skipped and counted.
+  Nothing ticked is a toast. The result dialog shows the numbers processed, failed again and
+  skipped, and the messages that failed again with their error; it closes in the browser
+  (`popup_close`, no roundtrip). The list is read again underneath, with the filter as it was
+  and the ticks gone. As in 2.3, the app's tests reach only the outcome "failed again".
 
 ## Needed in technical-api
 
