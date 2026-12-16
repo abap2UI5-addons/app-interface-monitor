@@ -51,7 +51,7 @@ Two interfaces, and everything else hangs on them:
 INTERFACE z2ui5_if_ifm_handler.
   METHODS process
     IMPORTING message TYPE REF TO z2ui5_if_ifm_message
-    RAISING   z2ui5_cx_ifm_error.
+    RAISING   cx_static_check.
 ENDINTERFACE.
 
 " a technology that has messages of its own - written once per technology
@@ -60,10 +60,13 @@ INTERFACE z2ui5_if_ifm_adapter.
     IMPORTING filter        TYPE z2ui5_if_ifm_types=>ty_s_filter
     RETURNING VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_message.
   METHODS restart
-    IMPORTING message_id TYPE string
-    RAISING   z2ui5_cx_ifm_error.
+    IMPORTING message_id TYPE string.
 ENDINTERFACE.
 ```
+
+`z2ui5_cx_ifm_error` - the exception of technical-api, a `cx_no_check` - is raised without
+being declared: before 7.55 only subclasses of `cx_static_check` and `cx_dynamic_check` can
+stand in a `RAISING` clause.
 
 For the developer of an interface it is one call instead of calling the processing directly:
 
