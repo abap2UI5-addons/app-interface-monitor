@@ -85,7 +85,7 @@ A class name has at most 30 characters, a table name at most 16.
   `ty_s_history` / `ty_t_history` (timestamp, user, action, text), `ty_s_filter` (interface,
   status, from, to, key name and value, maximum number of rows, offset), `ty_s_interface` (name,
   direction, handler class, person in charge, retention days, authorization group, description).
-- [ ] **1.2 Tables.**
+- [x] **1.2 Tables.**
 
   | Table | Key | Contents |
   | --- | --- | --- |

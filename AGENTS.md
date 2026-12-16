@@ -144,6 +144,17 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   adapter that read it. abaplint's `unused_types` does not read `z2ui5_if_ifm_types`: its
   types are the API for the app, the adapters and the callers. The placeholder class of 0.1 is
   gone.
+- **1.2** The fields: `z2ui5_t_ifm_01` `NAME` (30), `DIRECTION` (3), `HANDLER_CLASS` (30 -
+  `HANDLER` is a reserved field name), `RESPONSIBLE` (12, a user), `RETENTION_DAYS` (INT4),
+  `AUTH_GROUP` (10), `DESCRIPTION` (80); `z2ui5_t_ifm_02` `ID` (32), `INTERFACE` (30),
+  `DIRECTION`, `STATUS` (10), `PARTNER` (60), `TIMESTAMP`, `ERROR` (string), `ERROR_FIELD`
+  (61), `VERSION` (INT4, the current content version); `z2ui5_t_ifm_03` `ID`, `NAME` (30),
+  `VALUE` (120); `z2ui5_t_ifm_04` `ID`, `VERSION`, `PAYLOAD` (string), `UNAME`, `TIMESTAMP`;
+  `z2ui5_t_ifm_05` `ID`, `COUNTER` (INT4), `TIMESTAMP`, `UNAME`, `ACTION` (20), `TEXT`
+  (string). A time is a `TIMESTAMP` in UTC. Data class `APPL1`, no buffering. The indexes are
+  `Z01` and begin with the client. The test of the tables is the test include of
+  `z2ui5_cl_ifm_db`, which 1.2 creates with the row types only: that keeps all SQL, the
+  tests' too, in that class.
 
 ## Needed in technical-api
 
