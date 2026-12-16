@@ -54,7 +54,7 @@ A class name has at most 30 characters, a table name at most 16.
   custom-controls, abap-pdf. Pin abap2UI5 to a commit in `.github/upstream.json`.
   *Done when:* `npm ci && npm test` runs on an empty `src/` with one placeholder class and is
   green.
-- [ ] **0.2 Packages.** `src/package.devc.xml` and the sub-packages `src/00`, `src/01`,
+- [x] **0.2 Packages.** `src/package.devc.xml` and the sub-packages `src/00`, `src/01`,
   `src/02`, each with its `package.devc.xml`, folder logic `PREFIX`.
   *Done when:* abaplint reports no issue on the package files.
 - [ ] **0.3 Workflows.** `ci.yaml` (lint at 7.50, as ABAP Cloud, the 7.02 downport of a copy, the

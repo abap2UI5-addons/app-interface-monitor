@@ -13,7 +13,8 @@
     {
       // the abap2UI5 framework the app of src/02 runs on - cloned by abaplint
       // for dependency resolution (z2ui5_if_app, z2ui5_if_client,
-      // z2ui5_cl_ui5_view_builder). The key is "branch": abaplint hands the
+      // z2ui5_cl_ui5_view_builder). src/00 and src/01 name none of it, which
+      // scripts/core.mjs checks. The key is "branch": abaplint hands the
       // value to `git clone --branch`
       "url": "https://github.com/abap2UI5/abap2UI5",
       "branch": "main",

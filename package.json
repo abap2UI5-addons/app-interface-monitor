@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "description": "Monitor, fix and restart interface messages in SAP - an abap2UI5 addon.",
   "scripts": {
-    "check": "npm run check:abap && npm run check:cloud && npm run check:702 && npm run check:abap2ui5",
+    "check": "npm run check:abap && npm run check:cloud && npm run check:702 && npm run check:core && npm run check:abap2ui5",
     "check:abap": "abaplint abaplint.jsonc",
     "check:cloud": "abaplint .github/abaplint/abap_cloud.jsonc",
     "check:702": "node scripts/downport.mjs",
+    "check:core": "node scripts/core.mjs",
     "downport": "node scripts/downport.mjs --write",
     "check:abap2ui5": "abap2ui5lint",
     "check:abap2ui5:fast": "abap2ui5lint --no-render",
