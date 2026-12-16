@@ -100,7 +100,7 @@ A class name has at most 30 characters, a table name at most 16.
   *Done when:* the tables exist in the database of the transpiler and a test inserts and reads
   a row of each.
 - [x] **1.3 `z2ui5_cl_ifm_db`.** Every read and write of the five tables. No logic.
-- [ ] **1.4 The registry.** `z2ui5_cl_ifm=>register( interface )` writes or updates an interface,
+- [x] **1.4 The registry.** `z2ui5_cl_ifm=>register( interface )` writes or updates an interface,
   `=>get_interface( name )` reads it and raises for an unknown one, `=>get_interfaces( )` lists
   them. The handler class is checked to implement `z2ui5_if_ifm_handler`.
 - [ ] **1.5 The message.** `z2ui5_if_ifm_message` and its class `z2ui5_cl_ifm_message`: `id( )`,

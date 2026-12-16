@@ -386,6 +386,46 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    " abap_true when the class exists AND implements the interface. The
+    " question to ask before a CREATE OBJECT ... TYPE (name) whose name came
+    " from outside (a URL parameter, a hash route, a typed-in class name):
+    " answered from the class descriptor, which loads and instantiates
+    " nothing, so a class that is no app is refused before its class pool
+    " is ever touched. The descriptor's list carries the interfaces a
+    " superclass implements as well, so an app that inherits its
+    " z2ui5_if_app passes. abap_false for a name that is not a class at all
+    " (an interface, a data type, nothing)
+    "! True if the class implements the interface.
+    "! Never raises: abap_false for a name that is not a class - an
+    "! interface, a data type, nothing - and for a class that cannot be
+    "! loaded; rtti_get_class_load_error says why. Loads and instantiates
+    "! nothing; the answer is cached per class and interface.
+    "! @parameter class  | the name of the class, upper or lower case
+    "! @parameter intf   | the name of the interface, upper or lower case
+    "! @parameter result | abap_true also for an interface a superclass implements; abap_false for a name that is no class or a class that cannot be loaded
+    CLASS-METHODS rtti_check_class_impl_intf
+      IMPORTING
+        class         TYPE clike
+        intf          TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    " why a class cannot be described - the exception describe_by_name
+    " raised for a class that exists but cannot be loaded (a syntax error in
+    " it, a missing dependency); unbound when the class describes fine or
+    " does not exist at all. The follow-up question to a "no" of
+    " rtti_check_class_impl_intf, so a caller can say "broken" instead of
+    " "does not exist". Not cached: it is asked once, after a failure
+    "! The exception that loading a class raises; initial if it loads or does not exist.
+    "! Never raises: the exception is returned, not raised.
+    "! @parameter class  | the name of the class, upper or lower case
+    "! @parameter result | the exception caught while the class was described; unbound when it describes fine or no type of that name exists
+    CLASS-METHODS rtti_get_class_load_error
+      IMPORTING
+        class         TYPE clike
+      RETURNING
+        VALUE(result) TYPE REF TO cx_root.
+
   PROTECTED SECTION.
 
     " Whether an elementary type can carry more significant digits than the
@@ -615,6 +655,19 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         VALUE(result) TYPE string.
 
   PRIVATE SECTION.
+
+    " rtti_check_class_impl_intf, cached per class and interface the way
+    " the existence check is: it is asked on every app start, and each
+    " answer was TWO describes of the same class (the existence check and
+    " its own) - one describe now, and none on the next start of the same
+    " app in this roll area
+    TYPES:
+      BEGIN OF ty_s_class_impl_intf,
+        name   TYPE string,
+        intf   TYPE string,
+        result TYPE abap_bool,
+      END OF ty_s_class_impl_intf.
+    CLASS-DATA gt_class_impl_intf TYPE HASHED TABLE OF ty_s_class_impl_intf WITH UNIQUE KEY name intf.
 
     TYPES:
       BEGIN OF ty_s_attri_cache,
@@ -2252,6 +2305,71 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
                                           iv_check_rap = abap_false ) INTO TABLE result.
       ENDIF.
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_class_impl_intf.
+
+    DATA lo_typedescr  TYPE REF TO cl_abap_typedescr.
+    DATA lo_classdescr TYPE REF TO cl_abap_classdescr.
+    DATA lv_class      TYPE string.
+    DATA lv_intf       TYPE string.
+
+    " cached per pair - see gt_class_impl_intf at the declaration
+    lv_class = to_upper( class ).
+    lv_intf  = to_upper( intf ).
+
+    ASSIGN gt_class_impl_intf[ name = lv_class
+                               intf = lv_intf ] TO FIELD-SYMBOL(<ls_hit>).
+    IF <ls_hit> IS ASSIGNED.
+      result = <ls_hit>-result.
+      RETURN.
+    ENDIF.
+
+    " ONE describe: the non-functional form answers "no such class" with
+    " sy-subrc rather than an exception, so the separate existence check
+    " that used to run first (its own describe of the same class) is not
+    " needed here
+    TRY.
+        cl_abap_classdescr=>describe_by_name( EXPORTING p_name          = lv_class
+                                              RECEIVING p_descr_ref     = lo_typedescr
+                                              EXCEPTIONS type_not_found = 1 ).
+        IF sy-subrc = 0.
+          " an interface or a data type carries the name too - the cast is
+          " what says "class", and a failed one is a plain abap_false
+          lo_classdescr ?= lo_typedescr.
+          " a handful of rows per class - the read is not the cost here
+          result = xsdbool( line_exists( lo_classdescr->interfaces[ name = lv_intf ] ) ). "#EC CI_SORTSEQ
+        ENDIF.
+
+      CATCH cx_sy_move_cast_error ##NO_HANDLER.
+        " an interface or a data type - no class, a plain abap_false
+      CATCH cx_root.
+        " the descriptor failed - not cached, so a class fixed meanwhile is
+        " checked anew; rtti_get_class_load_error( ) says why
+        RETURN.
+    ENDTRY.
+
+    INSERT VALUE #( name   = lv_class
+                    intf   = lv_intf
+                    result = result ) INTO TABLE gt_class_impl_intf.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_class_load_error.
+
+    DATA lo_typedescr TYPE REF TO cl_abap_typedescr.
+
+    TRY.
+        cl_abap_classdescr=>describe_by_name( EXPORTING p_name          = to_upper( class )
+                                              RECEIVING p_descr_ref     = lo_typedescr
+                                              EXCEPTIONS type_not_found = 1 ).
+        IF sy-subrc <> 0.
+          " no such type at all - that is no load error
+          CLEAR result.
+        ENDIF.
+      CATCH cx_root INTO result ##NO_HANDLER.
+    ENDTRY.
 
   ENDMETHOD.
 

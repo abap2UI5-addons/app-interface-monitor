@@ -162,6 +162,14 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   initial. Paging is not SQL: `OFFSET` comes with 7.51, so a search reads up to `max_rows` rows
   and the caller drops what it skips. A key search is a select of its own
   (`key_ids`) whose ids then restrict the messages - no subquery.
+- **1.4** The registry keeps the name and the handler class in upper case; a name has at most
+  30 characters, the direction is `IN` or `OUT`. A handler class is optional - an interface
+  whose messages are only logged (`log( )`) has none - and when given it is checked by name
+  with the context method `rtti_check_class_impl_intf` against `Z2UI5_IF_IFM_HANDLER`, so the
+  registry needs no static reference to the handler interface.
+- **`z2ui5_cx_ifm_error` is in no `RAISING` clause.** It is a `cx_no_check` (technical-api's
+  exception), and before 7.55 only subclasses of `cx_static_check` and `cx_dynamic_check` may
+  be declared there. What a method raises is said in its ABAP Doc text.
 
 ## Needed in technical-api
 
