@@ -45,7 +45,7 @@ A class name has at most 30 characters, a table name at most 16.
 
 ## 0 - The repository
 
-- [ ] **0.1 Build setup.** Take the setup of
+- [x] **0.1 Build setup.** Take the setup of
   [abap2UI5-addons/app-pdf-forms](https://github.com/abap2UI5-addons/app-pdf-forms) as the
   template: `package.json`, `abaplint.jsonc`, `.github/abaplint/abap_cloud.jsonc`,
   `.github/abaplint/abap_702.jsonc`, `abap2ui5lint.jsonc`, `scripts/downport.mjs`,
