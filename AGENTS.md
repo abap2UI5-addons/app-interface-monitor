@@ -226,6 +226,10 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   returns `ty_s_detail`: the message, its keys, every content version (with the user and the
   time of it) and its history; the types `ty_s_count`, `ty_s_content` and `ty_s_detail` are
   added to `z2ui5_if_ifm_types` for it.
+- **1.11** `delete_before( )` reads the ids of a package (`c_package_size`, 1000, or the
+  optional `package_size`), deletes them from the four message tables and commits - package by
+  package, until none is left. It returns the number deleted. The interface itself stays
+  registered.
 
 ## Needed in technical-api
 

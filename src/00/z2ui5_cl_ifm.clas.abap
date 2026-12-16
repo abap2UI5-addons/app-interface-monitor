@@ -177,6 +177,25 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE z2ui5_if_ifm_types=>ty_s_detail.
 
+    "! The number of messages delete_before( ) deletes in one LUW.
+    CONSTANTS c_package_size TYPE i VALUE 1000.
+
+    "! Deletes the messages of an interface received or logged before a time,
+    "! with their keys, content versions and history, from all five tables -
+    "! in packages, <strong>each committed</strong>, so that a large clean-up
+    "! holds no lock on the tables for long and what is done stays done.
+    "! @parameter interface    | the name of the interface, in any case
+    "! @parameter timestamp    | the time, UTC; messages before it are deleted
+    "! @parameter package_size | the number of messages per package and commit
+    "! @parameter result       | the number of messages deleted
+    CLASS-METHODS delete_before
+      IMPORTING
+        !interface    TYPE clike
+        !timestamp    TYPE timestamp
+        package_size  TYPE i DEFAULT c_package_size
+      RETURNING
+        VALUE(result) TYPE i.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -560,6 +579,30 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
                       user      = condense( lr_content->uname )
                       timestamp = lr_content->timestamp ) INTO TABLE result-t_content.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD delete_before.
+    DATA lt_range TYPE z2ui5_cl_ifm_db=>ty_r_id.
+
+    DATA(lv_interface) = to_upper( condense( interface ) ).
+    DATA(lv_size) = COND i( WHEN package_size > 0 THEN package_size ELSE c_package_size ).
+
+    DO.
+      DATA(lt_id) = z2ui5_cl_ifm_db=>message_ids_before( interface = lv_interface
+                                                         timestamp = timestamp
+                                                         max_rows  = lv_size ).
+      IF lt_id IS INITIAL.
+        RETURN.
+      ENDIF.
+
+      CLEAR lt_range.
+      LOOP AT lt_id INTO DATA(lv_id).
+        INSERT VALUE #( sign = `I` option = `EQ` low = lv_id ) INTO TABLE lt_range.
+      ENDLOOP.
+      z2ui5_cl_ifm_db=>message_delete( lt_range ).
+      z2ui5_cl_ifm_sys=>db_commit( ).
+      result = result + lines( lt_id ).
+    ENDDO.
   ENDMETHOD.
 
   METHOD where_of_filter.

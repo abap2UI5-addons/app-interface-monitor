@@ -135,7 +135,7 @@ A class name has at most 30 characters, a table name at most 16.
   `ty_t_message`, newest first, by every field of the filter, with maximum number of rows and
   offset; `count( filter )` returns the number per status. `read` returns the message with its
   keys, content versions and history.
-- [ ] **1.11 `z2ui5_cl_ifm=>delete_before( interface timestamp )`.** Deletes the messages of an
+- [x] **1.11 `z2ui5_cl_ifm=>delete_before( interface timestamp )`.** Deletes the messages of an
   interface older than the timestamp from all five tables, in packages, and returns their
   number.
 

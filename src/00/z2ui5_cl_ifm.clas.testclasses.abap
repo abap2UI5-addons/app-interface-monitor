@@ -1060,3 +1060,108 @@ CLASS ltcl_search IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! delete_before( ): the clean-up of an interface.
+CLASS ltcl_delete DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_DELETE`.
+    CONSTANTS c_other     TYPE string VALUE `TEST_DELETE_OTHER`.
+
+    "! the messages of c_interface, oldest first
+    DATA mt_id TYPE string_table.
+    DATA mv_other TYPE string.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS message
+      IMPORTING
+        !interface    TYPE string
+        !timestamp    TYPE timestamp
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS deletes_older         FOR TESTING.
+    METHODS deletes_in_packages   FOR TESTING.
+    METHODS deletes_nothing       FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_delete IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+    lth_double=>clear( c_other ).
+    z2ui5_cl_ifm=>register( VALUE #( name = c_interface direction = `IN` ) ).
+    z2ui5_cl_ifm=>register( VALUE #( name = c_other direction = `IN` ) ).
+
+    mt_id = VALUE #( ( message( interface = c_interface
+                                timestamp = '20261101100000' ) )
+                     ( message( interface = c_interface
+                                timestamp = '20261102100000' ) )
+                     ( message( interface = c_interface
+                                timestamp = '20261103100000' ) )
+                     ( message( interface = c_interface
+                                timestamp = '20261210100000' ) ) ).
+    mv_other = message( interface = c_other
+                        timestamp = '20261101100000' ).
+    z2ui5_cl_ifm_sys=>db_commit( ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+    lth_double=>clear( c_other ).
+  ENDMETHOD.
+
+  METHOD message.
+    result = z2ui5_cl_ifm=>log( interface = interface
+                                payload   = `{}`
+                                key       = `4500000001` ).
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( result ).
+    ls_row-timestamp = timestamp.
+    z2ui5_cl_ifm_db=>message_update( ls_row ).
+  ENDMETHOD.
+
+  METHOD deletes_older.
+    DATA(lv_count) = z2ui5_cl_ifm=>delete_before( interface = `test_delete`
+                                                  timestamp = '20261201000000' ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lv_count ).
+    LOOP AT mt_id INTO DATA(lv_id) TO 3.
+      cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>message_read( lv_id ) ).
+      cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>key_read( lv_id ) ).
+      cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>content_read_all( lv_id ) ).
+      cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>history_read( lv_id ) ).
+    ENDLOOP.
+    " the newer one and the one of another interface stay, with what belongs to them
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>message_read( mt_id[ 4 ] ) ).
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>key_read( mt_id[ 4 ] ) ).
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>message_read( mv_other ) ).
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>history_read( mv_other ) ).
+  ENDMETHOD.
+
+  METHOD deletes_in_packages.
+    DATA(lv_count) = z2ui5_cl_ifm=>delete_before( interface    = c_interface
+                                                  timestamp    = '20261201000000'
+                                                  package_size = 2 ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lv_count ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface ) ) ) ).
+  ENDMETHOD.
+
+  METHOD deletes_nothing.
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = z2ui5_cl_ifm=>delete_before( interface = c_interface
+                                                                           timestamp = '20261101000000' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = lines( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface ) ) ) ).
+  ENDMETHOD.
+
+ENDCLASS.
