@@ -62,7 +62,7 @@ A class name has at most 30 characters, a table name at most 16.
   pushes the downport to the branch `702` on every push to `main`. Every action pinned to a
   commit sha with the tag as a comment.
   *Done when:* both workflows are green on a pull request.
-- [ ] **0.4 The context class.** Take over `z2ui5_cl_ifm_context` and `z2ui5_cx_ifm_error` as
+- [x] **0.4 The context class.** Take over `z2ui5_cl_ifm_context` and `z2ui5_cx_ifm_error` as
   copies of `zabaputil_cl_util_util_context` and `zabaputil_cx_util_util_error` of
   abap-util/technical-api, trimmed to the methods the classes here name. Template for the
   mechanism: `.github/scripts/vendor-context.mjs`, `.github/abap-util.json` and the workflow

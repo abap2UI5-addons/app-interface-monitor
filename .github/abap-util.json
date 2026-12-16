@@ -1,0 +1,25 @@
+{
+  "master": "abap-util/technical-api",
+  "commit": "79805f91804d188dec97436d770312f135891ae9",
+  "rename": [
+    [
+      "z2ui5_cl_ifm_context",
+      "zabaputil_cl_util_util_context"
+    ],
+    [
+      "z2ui5_cx_ifm_error",
+      "zabaputil_cx_util_util_error"
+    ]
+  ],
+  "copies": [
+    {
+      "copy": "src/00/z2ui5_cl_ifm_context.clas.abap",
+      "master": "src/zabaputil_cl_util_util_context.clas.abap",
+      "trimmed": true
+    },
+    {
+      "copy": "src/00/z2ui5_cx_ifm_error.clas.abap",
+      "master": "src/zabaputil_cx_util_util_error.clas.abap"
+    }
+  ]
+}
