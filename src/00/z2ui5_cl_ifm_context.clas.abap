@@ -281,6 +281,21 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! A time stamp as readable ISO text: `2026-11-23 14:05:09`, the fraction
+    "! only when it is not zero (`2026-11-23 14:05:09,1234567`).
+    "! Raises for a time_zone of more than six characters, which is no
+    "! SAP time zone key (TTZZ) - an IANA name like Europe/Berlin - and
+    "! for a key the system does not know.
+    "! @parameter val       | the time stamp - a short TIMESTAMP is passed as CONV timestampl( )
+    "! @parameter time_zone | the zone to show it in; empty: UTC, as stored
+    "! @parameter result    | the text
+    CLASS-METHODS time_get_text_by_stampl
+      IMPORTING
+        val           TYPE timestampl
+        time_zone     TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! True if the data object is character-like
     "! @parameter val    | any data object; only its type is looked at
     "! @parameter result | abap_true for the type kinds c, string, n, d and t; abap_false for every other kind
@@ -310,6 +325,46 @@ CLASS z2ui5_cl_ifm_context DEFINITION
     CLASS-METHODS rtti_check_typekind_number
       IMPORTING
         val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! Builds a timestamp from a date and a time in the time zone of the user.
+    "! Raises for a date or time that is no valid one and for a zone of
+    "! the user the system does not know. time_stampl_from_tz takes the
+    "! zone as a parameter.
+    "! @parameter date   | the date as the user sees it: in SY-ZONLO, on ABAP Cloud in the time zone of the user
+    "! @parameter time   | the time of day in the same zone
+    "! @parameter result | the UTC time stamp of that moment; initial when date and time are both initial
+    CLASS-METHODS time_get_stampl_by_date_time
+      IMPORTING
+        !date         TYPE d
+        !time         TYPE t
+      RETURNING
+        VALUE(result) TYPE timestampl.
+
+    "! Parses a date given as text in the format named (default YYYY-MM-DD).
+    "! Never raises. The result is not checked for a date that exists:
+    "! day 31 of month 02 comes back as it was written.
+    "! @parameter val    | the date as text; with separators it is read part by part (5.3.2024), a time behind it is ignored
+    "! @parameter format | the letters Y, M and D in upper case give the order and the lengths (YYYY, MM or M, DD or D - one letter reads one or two digits of a part); every other character is ignored
+    "! @parameter result | initial when the text has fewer digits than the format or a part longer than the format allows, and for a format without a year of four digits, a month and a day
+    CLASS-METHODS conv_string_to_date
+      IMPORTING
+        val           TYPE clike
+        format        TYPE clike DEFAULT `YYYY-MM-DD`
+      RETURNING
+        VALUE(result) TYPE d.
+
+    "! True if the text is a date of the calendar in the format named.
+    "! Never raises: whatever cannot be read as a date in this format is
+    "! abap_false.
+    "! @parameter val    | the date as text; with separators a day or a month may have one digit (`5.3.2024`), digits in one run are as many as the format has letters
+    "! @parameter format | the pattern of Y, M and D in upper case, e.g. `DD.MM.YYYY` or `YYYYMMDD`; any other character is a separator
+    "! @parameter result | abap_false for a day or a month the calendar does not have (30 February), for the year 0 and for a text that is no date
+    CLASS-METHODS check_is_date_valid
+      IMPORTING
+        val           TYPE clike
+        format        TYPE clike DEFAULT `YYYY-MM-DD`
       RETURNING
         VALUE(result) TYPE abap_bool.
 
@@ -819,6 +874,49 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Time zone of the current user.
+    "! Never raises: asked from CL_ABAP_CONTEXT_INFO
+    "! (GET_USER_TIME_ZONE), from SY-ZONLO where that fails, empty when
+    "! neither answers.
+    "! @parameter result | the time zone key, e.g. CET; empty when the system gives none
+    CLASS-METHODS time_get_user_timezone
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! Converts a UTC time stamp to the date and time of a time zone.
+    "! tz: an SAP time zone key (TTZZ, at most six characters: `UTC`,
+    "! `CET`, `EST`) - not an IANA name like Europe/Berlin. A zone that is
+    "! no key, or a conversion that fails, raises z2ui5_cx_ifm_error
+    "! instead of returning an empty or wrong date and time. A time stamp
+    "! that is no valid point in time raises as well.
+    "! @parameter val  | the UTC time stamp to convert, e.g. of time_get_timestampl
+    "! @parameter tz   | the zone to show the time stamp in; whitespace around the key is trimmed
+    "! @parameter date | the date in tz; cleared at the start of the call
+    "! @parameter time | the time of day in tz; cleared at the start of the call
+    CLASS-METHODS time_stampl_to_tz
+      IMPORTING
+        val  TYPE timestampl
+        tz   TYPE clike DEFAULT `UTC`
+      EXPORTING
+        date TYPE d
+        time TYPE t.
+
+    "! Builds the UTC time stamp of a date and a time in a time zone.
+    "! tz as in time_stampl_to_tz.
+    "! Raises for a tz of more than six characters, for a zone that is no
+    "! key and for a date or time that is no valid one.
+    "! @parameter date   | the date in the zone tz
+    "! @parameter time   | the time of day in the zone tz
+    "! @parameter tz     | the zone date and time are given in; whitespace around the key is trimmed
+    "! @parameter result | the UTC time stamp of that moment
+    CLASS-METHODS time_stampl_from_tz
+      IMPORTING
+        date          TYPE d
+        time          TYPE t
+        tz            TYPE clike DEFAULT `UTC`
+      RETURNING
+        VALUE(result) TYPE timestampl.
+
     " abap_true when the class exists AND implements the interface. The
     " question to ask before a CREATE OBJECT ... TYPE (name) whose name came
     " from outside (a URL parameter, a hash route, a typed-in class name):
@@ -1213,6 +1311,21 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    " a method of CL_ABAP_CONTEXT_INFO without parameters, or for the user
+    " uname in its one importing parameter - raises where it has none
+    CLASS-METHODS context_info_call
+      IMPORTING
+        method        TYPE clike
+        uname         TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the time zone of the local date and time: SY-ZONLO, on ABAP Cloud the
+    " user's time zone
+    CLASS-METHODS time_get_zone_local
+      RETURNING
+        VALUE(result) TYPE string.
+
     " dyn_call for a member that is an object: the object
     CLASS-METHODS dyn_call_obj
       IMPORTING
@@ -1224,6 +1337,14 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         t_param       TYPE abap_parmbind_tab OPTIONAL
       RETURNING
         VALUE(result) TYPE REF TO object.
+
+    " the zone trimmed - raises when it is longer than the six characters
+    " of an SAP time zone key: `Europe/Berlin` was cut to `Europe`
+    CLASS-METHODS time_check_zone
+      IMPORTING
+        tz            TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
 
     " the importing parameters of a lock module that make the lock
     " argument (SEQG3-GARG), in their order: the client and the key
@@ -1501,6 +1622,33 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD time_get_text_by_stampl.
+
+    CONSTANTS lc_probe TYPE timestamp VALUE '20000101120000'.
+    DATA lv_zone TYPE c LENGTH 6.
+
+    IF time_zone IS INITIAL.
+      result = |{ val TIMESTAMP = ISO }|.
+    ELSE.
+      lv_zone = time_check_zone( time_zone ).
+      " a key of six characters or less that the system does not know: asked
+      " with a fixed time stamp, so that 8 can only mean the zone (TTZZ) and
+      " an initial val is rendered as before
+      CONVERT TIME STAMP lc_probe TIME ZONE lv_zone INTO DATE DATA(lv_date) TIME DATA(lv_time) ##NEEDED.
+      IF sy-subrc >= 8.
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val = |TIME_GET_TEXT_BY_STAMPL: { lv_zone } is no time zone the system knows (TTZZ, sy-subrc { sy-subrc })|.
+      ENDIF.
+      result = |{ val TIMESTAMP = ISO TIMEZONE = lv_zone }|.
+    ENDIF.
+
+    " 2026-11-23T14:05:09,0000000 -> 2026-11-23 14:05:09
+    result = replace( val = result sub = `T` with = ` ` ).
+    result = replace( val = result sub = `,0000000` with = `` ).
+
+  ENDMETHOD.
+
   METHOD time_get_timestamp.
     GET TIME STAMP FIELD result.
   ENDMETHOD.
@@ -1715,6 +1863,164 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
           OR `8`.
         result = abap_true.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD time_get_stampl_by_date_time.
+
+    DATA lv_tz TYPE c LENGTH 6.
+    " no date and no time is no time stamp - and no error
+    IF date IS INITIAL AND time IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_tz = time_get_zone_local( ).
+    " 4: no zone, read as UTC; 8: the zone is not in TTZZ, 12: date or time
+    " is no valid one - as time_stampl_from_tz
+    CONVERT DATE date TIME time INTO TIME STAMP result TIME ZONE lv_tz.
+    IF sy-subrc >= 8.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |TIME_GET_STAMPL_BY_DATE_TIME: { date } { time } cannot be converted from time zone { lv_tz } (sy-subrc { sy-subrc })|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD conv_string_to_date.
+
+    DATA lt_val_groups TYPE string_table.
+    DATA lt_fmt_groups TYPE string_table.
+    DATA lv_group      TYPE string.
+    DATA lv_index      TYPE i.
+
+    DATA(lv_val) = CONV string( val ).
+    DATA(lv_fmt) = CONV string( format ).
+
+    " the digits of the value, all of them and in their runs
+    DATA(lv_clean) = ``.
+    DATA(lv_i) = 0.
+    WHILE lv_i < strlen( lv_val ).
+      DATA(lv_c) = lv_val+lv_i(1).
+      IF lv_c >= `0` AND lv_c <= `9`.
+        lv_clean = lv_clean && lv_c.
+        lv_group = lv_group && lv_c.
+      ELSEIF lv_group IS NOT INITIAL.
+        INSERT lv_group INTO TABLE lt_val_groups.
+        CLEAR lv_group.
+      ENDIF.
+      lv_i = lv_i + 1.
+    ENDWHILE.
+    IF lv_group IS NOT INITIAL.
+      INSERT lv_group INTO TABLE lt_val_groups.
+      CLEAR lv_group.
+    ENDIF.
+
+    " the letters of the format, all of them and in runs of one letter
+    DATA(lv_fmt_clean) = ``.
+    lv_i = 0.
+    WHILE lv_i < strlen( lv_fmt ).
+      lv_c = lv_fmt+lv_i(1).
+      IF lv_c = `Y` OR lv_c = `M` OR lv_c = `D`.
+        lv_fmt_clean = lv_fmt_clean && lv_c.
+        IF lv_group IS NOT INITIAL AND lv_group(1) <> lv_c.
+          INSERT lv_group INTO TABLE lt_fmt_groups.
+          CLEAR lv_group.
+        ENDIF.
+        lv_group = lv_group && lv_c.
+      ELSEIF lv_group IS NOT INITIAL.
+        INSERT lv_group INTO TABLE lt_fmt_groups.
+        CLEAR lv_group.
+      ENDIF.
+      lv_i = lv_i + 1.
+    ENDWHILE.
+    IF lv_group IS NOT INITIAL.
+      INSERT lv_group INTO TABLE lt_fmt_groups.
+    ENDIF.
+
+    DATA(lv_year)  = ``.
+    DATA(lv_month) = ``.
+    DATA(lv_day)   = ``.
+
+    " a value written with separators is read by its parts, in the order
+    " the format names them: `5.3.2024` is the 5th of March, and a time
+    " behind the date (`5.3.2024 10:30`) is left out. Read digit by digit,
+    " the first value came out as an initial date and the second as the
+    " year 2410. A day or a month may have one digit, a year its full
+    " length; a part longer than the format allows is no date
+    IF lines( lt_val_groups ) > 1 AND lines( lt_val_groups ) >= lines( lt_fmt_groups ).
+      LOOP AT lt_fmt_groups REFERENCE INTO DATA(lr_fmt).
+        lv_index = lv_index + 1.
+        lv_group = lt_val_groups[ lv_index ].
+        DATA(lv_len) = strlen( lr_fmt->* ).
+        " one letter for the day or the month (`D.M.YYYY`, `M/D/YYYY`) is
+        " the format without leading zeros: its part has one or two digits,
+        " else the 15th and the months from October on were no date
+        DATA(lv_len_max) = lv_len.
+        IF lr_fmt->*(1) <> `Y` AND lv_len_max < 2.
+          lv_len_max = 2.
+        ENDIF.
+        IF strlen( lv_group ) > lv_len_max OR ( lr_fmt->*(1) = `Y` AND strlen( lv_group ) < lv_len ).
+          RETURN.
+        ENDIF.
+        WHILE strlen( lv_group ) < lv_len.
+          lv_group = `0` && lv_group.
+        ENDWHILE.
+        " a letter the format names twice (`DD.MM.YYYY HH:MM`) counts once
+        CASE lr_fmt->*(1).
+          WHEN `Y`.
+            IF lv_year IS INITIAL.
+              lv_year = lv_group.
+            ENDIF.
+          WHEN `M`.
+            IF lv_month IS INITIAL.
+              lv_month = lv_group.
+            ENDIF.
+          WHEN `D`.
+            IF lv_day IS INITIAL.
+              lv_day = lv_group.
+            ENDIF.
+        ENDCASE.
+      ENDLOOP.
+    ELSE.
+
+      " fewer digits than the format asks for: no date, instead of reading
+      " behind the end of the value
+      IF strlen( lv_clean ) < strlen( lv_fmt_clean ).
+        RETURN.
+      ENDIF.
+
+      DATA(lv_pos) = 0.
+      lv_i = 0.
+      WHILE lv_i < strlen( lv_fmt_clean ).
+        lv_c = lv_fmt_clean+lv_i(1).
+        CASE lv_c.
+          WHEN `Y`.
+            lv_year = lv_year && lv_clean+lv_pos(1).
+          WHEN `M`.
+            lv_month = lv_month && lv_clean+lv_pos(1).
+          WHEN `D`.
+            lv_day = lv_day && lv_clean+lv_pos(1).
+        ENDCASE.
+        lv_pos = lv_pos + 1.
+        lv_i = lv_i + 1.
+      ENDWHILE.
+
+    ENDIF.
+
+    " the date field is year, month and day at fixed places: a month or a
+    " day of one digit (format `D.M.YYYY`) gets its zero, and a format
+    " without all three, or with a year of two digits, gives no date -
+    " joined as read, `5.3.2024` came out as the field `202435  `
+    IF strlen( lv_month ) = 1.
+      lv_month = `0` && lv_month.
+    ENDIF.
+    IF strlen( lv_day ) = 1.
+      lv_day = `0` && lv_day.
+    ENDIF.
+    IF strlen( lv_year ) <> 4 OR strlen( lv_month ) <> 2 OR strlen( lv_day ) <> 2.
+      RETURN.
+    ENDIF.
+
+    result = lv_year && lv_month && lv_day.
 
   ENDMETHOD.
 
@@ -2171,6 +2477,70 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
   " ========== Itab Extras ==========
 
   " ========== Validation Helpers ==========
+
+  METHOD check_is_date_valid.
+    DATA lv_date  TYPE d.
+    DATA lv_str   TYPE string.
+    DATA lv_year  TYPE i.
+    DATA lv_month TYPE i.
+    DATA lv_day   TYPE i.
+    DATA lv_max   TYPE i.
+    DATA lv_fmt   TYPE string.
+
+    " digits written in one run are the date and nothing else: one digit
+    " more than the format has letters (`202403151` for YYYYMMDD) is no
+    " date. conv_string_to_date reads the first eight and drops the rest,
+    " as it does with a time behind a date
+    lv_str = condense( CONV string( val ) ).
+    IF lv_str IS NOT INITIAL AND lv_str CO `0123456789`.
+      lv_fmt = format.
+      lv_max = count( val = lv_fmt
+                      sub = `Y` )
+             + count( val = lv_fmt
+                      sub = `M` )
+             + count( val = lv_fmt
+                      sub = `D` ).
+      IF strlen( lv_str ) > lv_max.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    TRY.
+        lv_date = conv_string_to_date( val    = val
+                                       format = format ).
+      CATCH cx_root.
+        RETURN.
+    ENDTRY.
+
+    " a date field takes any eight characters - `20240230` is as welcome as
+    " `20240229`, nothing checks the calendar on assignment. So the month
+    " and the day are checked here
+    lv_str = lv_date.
+    IF strlen( lv_str ) <> 8 OR lv_str CN `0123456789`.
+      RETURN.
+    ENDIF.
+    lv_year  = lv_str(4).
+    lv_month = lv_str+4(2).
+    lv_day   = lv_str+6(2).
+    IF lv_year < 1 OR lv_month < 1 OR lv_month > 12 OR lv_day < 1.
+      RETURN.
+    ENDIF.
+
+    CASE lv_month.
+      WHEN 4 OR 6 OR 9 OR 11.
+        lv_max = 30.
+      WHEN 2.
+        IF ( lv_year MOD 4 = 0 AND lv_year MOD 100 <> 0 ) OR lv_year MOD 400 = 0.
+          lv_max = 29.
+        ELSE.
+          lv_max = 28.
+        ENDIF.
+      WHEN OTHERS.
+        lv_max = 31.
+    ENDCASE.
+
+    result = xsdbool( lv_day <= lv_max ).
+  ENDMETHOD.
 
   " ========== Deep Comparison ==========
 
@@ -3740,6 +4110,115 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       CATCH cx_root.
         CLEAR result.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD time_get_zone_local.
+
+    " SY-ZONLO where the system has it; on ABAP Cloud it is no released
+    " field - the user's time zone of the context API
+    result = context_get_sy( )-zonlo.
+    IF result IS INITIAL AND check_abap_cloud( ) = abap_true.
+      result = time_get_user_timezone( ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD time_get_user_timezone.
+
+    FIELD-SYMBOLS <zonlo> TYPE any.
+
+    TRY.
+        " by dyn_call - the name of the returning parameter is not ours to
+        " assume
+        result = context_info_call( `GET_USER_TIME_ZONE` ).
+      CATCH cx_root.
+        ASSIGN (`SY-ZONLO`) TO <zonlo>.
+        IF <zonlo> IS ASSIGNED.
+          result = <zonlo>.
+        ENDIF.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD time_stampl_to_tz.
+
+    DATA lv_tz TYPE c LENGTH 6.
+
+    CLEAR date.
+    CLEAR time.
+    lv_tz = time_check_zone( tz ).
+
+    " 8: the zone is not in TTZZ, 12: the time stamp is no valid one
+    CONVERT TIME STAMP val TIME ZONE lv_tz INTO DATE date TIME time.
+    IF sy-subrc >= 8.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |TIME_STAMPL_TO_TZ: { val } cannot be converted to time zone { lv_tz } (sy-subrc { sy-subrc })|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD time_stampl_from_tz.
+
+    DATA lv_tz TYPE c LENGTH 6.
+
+    lv_tz = time_check_zone( tz ).
+
+    " 8: the zone is not in TTZZ, 12: date or time is no valid one
+    CONVERT DATE date TIME time INTO TIME STAMP result TIME ZONE lv_tz.
+    IF sy-subrc >= 8.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |TIME_STAMPL_FROM_TZ: { date } { time } cannot be converted from time zone { lv_tz } (sy-subrc { sy-subrc })|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD time_check_zone.
+
+    result = c_trim( tz ).
+    IF strlen( result ) > 6.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |{ result } is no SAP time zone key (TTZZ, at most six characters)|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD context_info_call.
+
+    DATA lt_param TYPE abap_parmbind_tab.
+    FIELD-SYMBOLS <method> TYPE abap_methdescr.
+    FIELD-SYMBOLS <value>  TYPE any.
+
+    DATA(lv_class) = `CL_ABAP_CONTEXT_INFO`.
+    DATA(lv_user) = CONV string( uname ).
+    IF lv_user IS NOT INITIAL.
+      DATA(lo_class) = CAST cl_abap_classdescr( rtti_describe_by_name( lv_class ) ).
+      ASSIGN lo_class->methods[ name = to_upper( method ) ] TO <method>.
+      IF <method> IS ASSIGNED.
+        LOOP AT <method>-parameters INTO DATA(ls_param)
+             WHERE parm_kind = cl_abap_objectdescr=>importing.
+          INSERT VALUE #( name  = ls_param-name
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = REF #( lv_user ) ) INTO TABLE lt_param.
+          EXIT.
+        ENDLOOP.
+      ENDIF.
+      IF lt_param IS INITIAL.
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val = |{ lv_class }=>{ method } answers for the current user only|.
+      ENDIF.
+    ENDIF.
+    DATA(lr_value) = dyn_call( class_name = lv_class
+                               name       = method
+                               t_param    = lt_param ).
+    IF lr_value IS BOUND.
+      ASSIGN lr_value->* TO <value>.
+      result = condense( CONV string( <value> ) ).
+    ENDIF.
 
   ENDMETHOD.
 

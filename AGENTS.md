@@ -117,6 +117,23 @@ npm test             # both
 
 Every action is pinned to a commit sha, the tag in a comment.
 
+## The app (`src/02`)
+
+- The rules for an abap2UI5 app are the framework's guide,
+  [building-apps.md](https://github.com/abap2UI5/abap2UI5/blob/main/docs/agents/building-apps.md):
+  one class per screen implementing `z2ui5_if_app`, views with `z2ui5_cl_ui5_view_builder`,
+  the dispatcher one `IF`/`ELSEIF` chain, **PUBLIC is bound data only**.
+- The app calls the core (`z2ui5_cl_ifm`) and the context class - no SQL, no SAP API.
+- `npm run fix` lays out the view chains (the linter's `chain-house-layout`); the linter's
+  render check loads every view headless.
+- **The tests drive the app through the framework** with `z2ui5_cl_ui5_test` (start, set the
+  model, fire events, read the view, the model and the messages). The framework runs
+  `ROLLBACK WORK` around `main( )`, so the data a test needs is committed in `setup` and
+  removed in `teardown` (`RISK LEVEL DANGEROUS`). `z2ui5_cl_ui5_test` is marked deprecated
+  in the framework in favour of `z2ui5_cl_frontend_sim` of abap2UI5/headless-frontend, which
+  would be a second dependency of the tests; it is in the pinned framework and used until it
+  is not.
+
 ## Conventions of the abapGit files
 
 - Every `.xml` sidecar is UTF-8 **with** a BOM, as abapGit writes it (`xml_bom`).
@@ -230,6 +247,16 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   optional `package_size`), deletes them from the four message tables and commits - package by
   package, until none is left. It returns the number deleted. The interface itself stays
   registered.
+- **2.1** The list `z2ui5_cl_ifm_app`: a toolbar with the interface (a `ComboBox` of the
+  registered interfaces), the dates from and to (`DatePicker`, `yyyyMMdd`, a day in the time
+  zone of the user, turned into UTC with the context method `time_get_stampl_by_date_time`),
+  the key name and value, and `Go`; under it the numbers per status as a `SegmentedButton`
+  (`All (n)` and one item per status - choosing one searches); the table (status with its
+  value state, interface, partner, time in the time zone of the user, error); `More` adds the
+  next page of 50 (`c_page_size`) and shows while the last page was full. An error of an event
+  (a date that is no date) is a message box. **A press on a row shows the message in a message
+  box for now** - the message app of 2.2 does not exist yet; 2.2 replaces the box by the
+  navigation to it.
 
 ## Needed in technical-api
 

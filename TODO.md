@@ -155,7 +155,7 @@ The rules for an abap2UI5 app are the framework's guide,
 [building-apps.md](https://github.com/abap2UI5/abap2UI5/blob/main/docs/agents/building-apps.md).
 Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
 
-- [ ] **2.1 The list: `z2ui5_cl_ifm_app`.** A filter bar (interface, status, from, to, key name
+- [x] **2.1 The list: `z2ui5_cl_ifm_app`.** A filter bar (interface, status, from, to, key name
   and value), the number of messages per status as tiles or a segmented button, a table of the
   messages (status, interface, partner, time, error), paging with `More`. A click on a row
   opens the message.
