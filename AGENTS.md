@@ -217,6 +217,15 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   with the user and the time, moves the message's current version to it, adds the history
   entry `CHANGED` with the text `Version <n>`, commits, and returns the number of the new
   version. It does not process the message.
+- **1.10** `search( )` reads the messages stored here only - the adapters join with 3.3. Its
+  interface, status and key name are compared in upper case; a key value with `*` is a
+  pattern, else compared as it is. Without `max_rows` it returns `c_max_rows` (100) rows. The
+  offset is skipped in ABAP (the database reads offset + max_rows rows, see 1.3). `count( )`
+  takes every field of the filter but the status and the paging, and returns a row for each
+  of the three statuses, 0 included - the numbers the list chooses a status by. `read( )`
+  returns `ty_s_detail`: the message, its keys, every content version (with the user and the
+  time of it) and its history; the types `ty_s_count`, `ty_s_content` and `ty_s_detail` are
+  added to `z2ui5_if_ifm_types` for it.
 
 ## Needed in technical-api
 

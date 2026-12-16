@@ -131,7 +131,7 @@ A class name has at most 30 characters, a table name at most 16.
 - [x] **1.9 `z2ui5_cl_ifm=>change_payload( message_id payload )`.** Only a `FAILED` message. The
   new content is a new version in `z2ui5_t_ifm_04`; the old ones stay. History entry
   `changed by`.
-- [ ] **1.10 `z2ui5_cl_ifm=>search( filter )` and `=>read( message_id )`.** `search` returns
+- [x] **1.10 `z2ui5_cl_ifm=>search( filter )` and `=>read( message_id )`.** `search` returns
   `ty_t_message`, newest first, by every field of the filter, with maximum number of rows and
   offset; `count( filter )` returns the number per status. `read` returns the message with its
   keys, content versions and history.

@@ -140,6 +140,43 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! The number of rows search( ) returns when the filter gives none.
+    CONSTANTS c_max_rows TYPE i VALUE 100.
+
+    "! Searches the messages stored here, newest first. Every field of the
+    "! filter that is set restricts the result: the interface and the status
+    "! (in any case), the time from and to, the name of a key and its value -
+    "! a value with * is a pattern. Then the offset rows are skipped, and at
+    "! most max_rows (default c_max_rows) are returned.
+    "! @parameter filter | what to search for
+    "! @parameter result | the messages, by time and id descending
+    CLASS-METHODS search
+      IMPORTING
+        !filter       TYPE z2ui5_if_ifm_types=>ty_s_filter
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_message.
+
+    "! Counts the messages stored here per status - for every field of the
+    "! filter but the status, the maximum number of rows and the offset: the
+    "! numbers to choose a status by.
+    "! @parameter filter | what to count
+    "! @parameter result | a row each for RECEIVED, PROCESSED and FAILED, in that order
+    CLASS-METHODS count
+      IMPORTING
+        !filter       TYPE z2ui5_if_ifm_types=>ty_s_filter
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_count.
+
+    "! Reads a message with its keys, its content versions and its history.
+    "! Raises z2ui5_cx_ifm_error for a message that is not stored here.
+    "! @parameter message_id | the id of the message
+    "! @parameter result     | the message and what belongs to it
+    CLASS-METHODS read
+      IMPORTING
+        message_id    TYPE clike
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_s_detail.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -171,6 +208,22 @@ CLASS z2ui5_cl_ifm DEFINITION
       IMPORTING
         !id        TYPE clike
         !interface TYPE z2ui5_if_ifm_types=>ty_s_interface.
+
+    "! The ranges of a filter; found is abap_false when a key is searched
+    "! for and no message has it.
+    CLASS-METHODS where_of_filter
+      IMPORTING
+        !filter      TYPE z2ui5_if_ifm_types=>ty_s_filter
+        with_status  TYPE abap_bool
+      EXPORTING
+        !where       TYPE z2ui5_cl_ifm_db=>ty_s_where
+        !found       TYPE abap_bool.
+
+    CLASS-METHODS message_of_row
+      IMPORTING
+        !row          TYPE z2ui5_cl_ifm_db=>ty_s_message
+      RETURNING
+        VALUE(result) TYPE z2ui5_if_ifm_types=>ty_s_message.
 
     CLASS-METHODS failed_read
       IMPORTING
@@ -445,6 +498,124 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
         unlock( message_id ).
     ENDTRY.
     unlock( message_id ).
+  ENDMETHOD.
+
+  METHOD search.
+    where_of_filter( EXPORTING filter      = filter
+                               with_status = abap_true
+                     IMPORTING where       = DATA(ls_where)
+                               found       = DATA(lv_found) ).
+    IF lv_found = abap_false.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_offset) = nmax( val1 = filter-offset
+                            val2 = 0 ).
+    DATA(lv_max_rows) = COND i( WHEN filter-max_rows > 0 THEN filter-max_rows ELSE c_max_rows ).
+    DATA(lt_row) = z2ui5_cl_ifm_db=>message_search( where    = ls_where
+                                                    max_rows = lv_offset + lv_max_rows ).
+
+    LOOP AT lt_row REFERENCE INTO DATA(lr_row) FROM lv_offset + 1.
+      INSERT message_of_row( lr_row->* ) INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD count.
+    DATA lt_count TYPE z2ui5_cl_ifm_db=>ty_t_count.
+
+    where_of_filter( EXPORTING filter      = filter
+                               with_status = abap_false
+                     IMPORTING where       = DATA(ls_where)
+                               found       = DATA(lv_found) ).
+    IF lv_found = abap_true.
+      lt_count = z2ui5_cl_ifm_db=>message_count( ls_where ).
+    ENDIF.
+
+    DATA(lt_status) = VALUE string_table( ( z2ui5_if_ifm_types=>cs_status-received )
+                                          ( z2ui5_if_ifm_types=>cs_status-processed )
+                                          ( z2ui5_if_ifm_types=>cs_status-failed ) ).
+    LOOP AT lt_status INTO DATA(lv_status).
+      DATA(ls_result) = VALUE z2ui5_if_ifm_types=>ty_s_count( status = lv_status ).
+      LOOP AT lt_count REFERENCE INTO DATA(lr_count) WHERE status = lv_status.
+        ls_result-count = lr_count->number.
+      ENDLOOP.
+      INSERT ls_result INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD read.
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( message_id ).
+    IF ls_row IS INITIAL.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |Message { message_id } is not stored here|.
+    ENDIF.
+
+    result-message   = message_of_row( ls_row ).
+    result-t_key     = keys_of_rows( z2ui5_cl_ifm_db=>key_read( ls_row-id ) ).
+    result-t_history = history_of_rows( z2ui5_cl_ifm_db=>history_read( ls_row-id ) ).
+    LOOP AT z2ui5_cl_ifm_db=>content_read_all( ls_row-id ) REFERENCE INTO DATA(lr_content).
+      INSERT VALUE #( version   = lr_content->version
+                      payload   = lr_content->payload
+                      user      = condense( lr_content->uname )
+                      timestamp = lr_content->timestamp ) INTO TABLE result-t_content.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD where_of_filter.
+    CLEAR where.
+    found = abap_true.
+
+    IF filter-interface IS NOT INITIAL.
+      where-t_interface = VALUE #( ( sign = `I` option = `EQ` low = to_upper( condense( filter-interface ) ) ) ).
+    ENDIF.
+    IF with_status = abap_true AND filter-status IS NOT INITIAL.
+      where-t_status = VALUE #( ( sign = `I` option = `EQ` low = to_upper( condense( filter-status ) ) ) ).
+    ENDIF.
+    IF filter-from IS NOT INITIAL AND filter-to IS NOT INITIAL.
+      where-t_timestamp = VALUE #( ( sign = `I` option = `BT` low = filter-from high = filter-to ) ).
+    ELSEIF filter-from IS NOT INITIAL.
+      where-t_timestamp = VALUE #( ( sign = `I` option = `GE` low = filter-from ) ).
+    ELSEIF filter-to IS NOT INITIAL.
+      where-t_timestamp = VALUE #( ( sign = `I` option = `LE` low = filter-to ) ).
+    ENDIF.
+
+    IF filter-key_name IS INITIAL AND filter-key_value IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA lt_name  TYPE z2ui5_cl_ifm_db=>ty_r_key_name.
+    DATA lt_value TYPE z2ui5_cl_ifm_db=>ty_r_key_value.
+    IF filter-key_name IS NOT INITIAL.
+      lt_name = VALUE #( ( sign = `I` option = `EQ` low = to_upper( condense( filter-key_name ) ) ) ).
+    ENDIF.
+    IF filter-key_value IS NOT INITIAL.
+      lt_value = VALUE #( ( sign   = `I`
+                            option = COND #( WHEN filter-key_value CA `*` THEN `CP` ELSE `EQ` )
+                            low    = condense( filter-key_value ) ) ).
+    ENDIF.
+
+    DATA(lt_id) = z2ui5_cl_ifm_db=>key_ids( t_name  = lt_name
+                                            t_value = lt_value ).
+    IF lt_id IS INITIAL.
+      found = abap_false.
+      RETURN.
+    ENDIF.
+    LOOP AT lt_id INTO DATA(lv_id).
+      INSERT VALUE #( sign = `I` option = `EQ` low = lv_id ) INTO TABLE where-t_id.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD message_of_row.
+    result = VALUE #( id          = condense( row-id )
+                      interface   = condense( row-interface )
+                      direction   = condense( row-direction )
+                      status      = condense( row-status )
+                      partner     = condense( row-partner )
+                      timestamp   = row-timestamp
+                      error       = row-error
+                      error_field = condense( row-error_field )
+                      source      = z2ui5_if_ifm_types=>cs_source-stored ).
   ENDMETHOD.
 
   METHOD failed_read.

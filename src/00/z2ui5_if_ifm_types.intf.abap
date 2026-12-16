@@ -129,4 +129,36 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
     END OF ty_s_restart.
   TYPES ty_t_restart TYPE STANDARD TABLE OF ty_s_restart WITH EMPTY KEY.
 
+  TYPES:
+    "! The number of messages of a status.
+    BEGIN OF ty_s_count,
+      "! cs_status
+      status TYPE string,
+      count  TYPE i,
+    END OF ty_s_count.
+  TYPES ty_t_count TYPE STANDARD TABLE OF ty_s_count WITH EMPTY KEY.
+
+  TYPES:
+    "! A version of the content of a message: the first as received, each
+    "! further one a correction.
+    BEGIN OF ty_s_content,
+      version   TYPE i,
+      payload   TYPE string,
+      "! who wrote the version
+      user      TYPE string,
+      timestamp TYPE timestamp,
+    END OF ty_s_content.
+  TYPES ty_t_content TYPE STANDARD TABLE OF ty_s_content WITH EMPTY KEY.
+
+  TYPES:
+    "! A message with everything that belongs to it.
+    BEGIN OF ty_s_detail,
+      message   TYPE ty_s_message,
+      t_key     TYPE ty_t_key,
+      "! every version, the current one last
+      t_content TYPE ty_t_content,
+      "! oldest first
+      t_history TYPE ty_t_history,
+    END OF ty_s_detail.
+
 ENDINTERFACE.

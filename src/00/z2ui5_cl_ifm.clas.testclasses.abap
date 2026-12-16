@@ -833,3 +833,230 @@ CLASS ltcl_change IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! search( ), count( ) and read( ).
+CLASS ltcl_search DEFINITION FINAL
+  FOR TESTING RISK LEVEL DANGEROUS DURATION SHORT.
+
+  PRIVATE SECTION.
+    CONSTANTS c_interface TYPE string VALUE `TEST_SEARCH`.
+    CONSTANTS c_other     TYPE string VALUE `TEST_SEARCH_OTHER`.
+
+    "! the messages of c_interface, oldest first
+    DATA mt_id TYPE string_table.
+
+    METHODS setup.
+    METHODS teardown.
+
+    METHODS message
+      IMPORTING
+        !status       TYPE string
+        !timestamp    TYPE timestamp
+        key_name      TYPE string
+        key_value     TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS ids
+      IMPORTING
+        !messages     TYPE z2ui5_if_ifm_types=>ty_t_message
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    METHODS by_interface_newest_first FOR TESTING.
+    METHODS by_status                 FOR TESTING.
+    METHODS by_time                   FOR TESTING.
+    METHODS by_key                    FOR TESTING.
+    METHODS paging                    FOR TESTING.
+    METHODS count_per_status          FOR TESTING.
+    METHODS read_with_everything      FOR TESTING.
+    METHODS read_unknown              FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_search IMPLEMENTATION.
+
+  METHOD setup.
+    lth_double=>clear( c_interface ).
+    lth_double=>clear( c_other ).
+    z2ui5_cl_ifm=>register( VALUE #( name = c_interface direction = `OUT` ) ).
+    z2ui5_cl_ifm=>register( VALUE #( name = c_other direction = `OUT` ) ).
+
+    mt_id = VALUE #( ( message( status    = `PROCESSED`
+                                timestamp = '20261201100000'
+                                key_name  = `ORDER`
+                                key_value = `4500000001` ) )
+                     ( message( status    = `FAILED`
+                                timestamp = '20261202100000'
+                                key_name  = `ORDER`
+                                key_value = `4500000002` ) )
+                     ( message( status    = `FAILED`
+                                timestamp = '20261203100000'
+                                key_name  = `SUPPLIER`
+                                key_value = `4711` ) )
+                     ( message( status    = `RECEIVED`
+                                timestamp = '20261204100000'
+                                key_name  = `ORDER`
+                                key_value = `4600000001` ) ) ).
+    z2ui5_cl_ifm=>log( interface = c_other
+                       payload   = `{}`
+                       status    = `FAILED` ).
+    z2ui5_cl_ifm_sys=>db_commit( ).
+  ENDMETHOD.
+
+  METHOD teardown.
+    lth_double=>clear( c_interface ).
+    lth_double=>clear( c_other ).
+  ENDMETHOD.
+
+  METHOD message.
+    result = z2ui5_cl_ifm=>log( interface = c_interface
+                                payload   = |\{"{ key_name }":"{ key_value }"\}|
+                                status    = status
+                                partner   = `ACME GmbH` ).
+    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( result ).
+    ls_row-timestamp = timestamp.
+    z2ui5_cl_ifm_db=>message_update( ls_row ).
+    z2ui5_cl_ifm_db=>key_save( id    = result
+                               t_key = VALUE #( ( name = key_name value = key_value ) ) ).
+  ENDMETHOD.
+
+  METHOD ids.
+    LOOP AT messages REFERENCE INTO DATA(lr_message).
+      INSERT lr_message->id INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD by_interface_newest_first.
+    DATA(lt_message) = z2ui5_cl_ifm=>search( VALUE #( interface = `test_search` ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
+                                        act = ids( lt_message ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_s_message( id        = mt_id[ 3 ]
+                                                                                      interface = c_interface
+                                                                                      direction = `OUT`
+                                                                                      status    = `FAILED`
+                                                                                      partner   = `ACME GmbH`
+                                                                                      timestamp = '20261203100000'
+                                                                                      source    = `STORED` )
+                                        act = lt_message[ 2 ] ).
+  ENDMETHOD.
+
+  METHOD by_status.
+    DATA(lt_message) = z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                      status    = `failed` ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) )
+                                        act = ids( lt_message ) ).
+  ENDMETHOD.
+
+  METHOD by_time.
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  from      = '20261202000000'
+                                                  to        = '20261203235959' ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  from      = '20261203000000' ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 1 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  to        = '20261201235959' ) ) ) ).
+  ENDMETHOD.
+
+  METHOD by_key.
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 2 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( key_name  = `order`
+                                                  key_value = `4500000002` ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  key_value = `45*` ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 3 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  key_value = `4711` ) ) ) ).
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                                        key_value = `NOWHERE` ) ) ).
+  ENDMETHOD.
+
+  METHOD paging.
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  max_rows  = 2 ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
+        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                  max_rows  = 2
+                                                  offset    = 2 ) ) ) ).
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
+                                                                        max_rows  = 2
+                                                                        offset    = 4 ) ) ).
+  ENDMETHOD.
+
+  METHOD count_per_status.
+    DATA(lt_expected) = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 1 )
+                                                              ( status = `PROCESSED` count = 1 )
+                                                              ( status = `FAILED`    count = 2 ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = lt_expected
+                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface ) ) ).
+    " the status of the filter is what the numbers choose - it does not count
+    cl_abap_unit_assert=>assert_equals( exp = lt_expected
+                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface
+                                                                            status    = `FAILED`
+                                                                            max_rows  = 1 ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 0 )
+                                                                                    ( status = `PROCESSED` count = 1 )
+                                                                                    ( status = `FAILED`    count = 1 ) )
+                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface
+                                                                            key_value = `45*` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 0 )
+                                                                                    ( status = `PROCESSED` count = 0 )
+                                                                                    ( status = `FAILED`    count = 0 ) )
+                                        act = z2ui5_cl_ifm=>count( VALUE #( key_value = `NOWHERE` ) ) ).
+  ENDMETHOD.
+
+  METHOD read_with_everything.
+    DATA(lv_id) = mt_id[ 2 ].
+    z2ui5_cl_ifm=>change_payload( message_id = lv_id
+                                  payload    = `{"ORDER":"4500000003"}` ).
+
+    DATA(ls_detail) = z2ui5_cl_ifm=>read( lv_id ).
+
+    cl_abap_unit_assert=>assert_equals( exp = lv_id
+                                        act = ls_detail-message-id ).
+    cl_abap_unit_assert=>assert_equals( exp = `FAILED`
+                                        act = ls_detail-message-status ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_key( ( name = `ORDER` value = `4500000002` ) )
+                                        act = ls_detail-t_key ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( ls_detail-t_content ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `{"ORDER":"4500000002"}`
+                                        act = ls_detail-t_content[ 1 ]-payload ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = ls_detail-t_content[ 2 ]-version ).
+    cl_abap_unit_assert=>assert_not_initial( ls_detail-t_content[ 2 ]-user ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( ls_detail-t_history ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `LOGGED`
+                                        act = ls_detail-t_history[ 1 ]-action ).
+    cl_abap_unit_assert=>assert_equals( exp = `CHANGED`
+                                        act = ls_detail-t_history[ 2 ]-action ).
+  ENDMETHOD.
+
+  METHOD read_unknown.
+    TRY.
+        z2ui5_cl_ifm=>read( `00000000000000000000000000NOWHERE` ).
+        cl_abap_unit_assert=>fail( `a message that is not stored here raises` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.
