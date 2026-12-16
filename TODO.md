@@ -78,7 +78,7 @@ A class name has at most 30 characters, a table name at most 16.
 
 ## 1 - The core (`src/00`)
 
-- [ ] **1.1 Types and exception.** `z2ui5_if_ifm_types`: the status values (`RECEIVED`,
+- [x] **1.1 Types and exception.** `z2ui5_if_ifm_types`: the status values (`RECEIVED`,
   `PROCESSED`, `FAILED`), the direction (`IN`, `OUT`), `ty_s_message` / `ty_t_message` (id,
   interface, direction, status, partner, timestamp, last error, the field the error is about,
   source: stored here or read by an adapter), `ty_s_key` / `ty_t_key` (name, value),

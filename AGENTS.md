@@ -137,6 +137,13 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   compares the files, so a change of a comment or a type in a copy fails too.
 - **0.5** `LICENSES-THIRD-PARTY.txt` carries the licence of technical-api as its `LICENSE`
   has it, with its copyright line: the MIT License asks for that notice in every copy.
+- **1.1** The exception of 1.1 is the copy `z2ui5_cx_ifm_error` of 0.4 - nothing is added to
+  it, it is never edited here. The types of `z2ui5_if_ifm_types` hold every text as a
+  `string` (the values of `cs_status`, `cs_direction`, `cs_action` too); only the tables keep
+  fields of a fixed length. The source of a message is `cs_source-stored` or the name of the
+  adapter that read it. abaplint's `unused_types` does not read `z2ui5_if_ifm_types`: its
+  types are the API for the app, the adapters and the callers. The placeholder class of 0.1 is
+  gone.
 
 ## Needed in technical-api
 

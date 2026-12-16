@@ -121,7 +121,9 @@
     "unnecessary_pragma": {"exclude": []},
     "unused_ddic": true,
     "unused_methods": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
-    "unused_types": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
+    // the types of z2ui5_if_ifm_types are the API of the core: the app, the
+    // adapters and the callers use them, not every one the core itself
+    "unused_types": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error", "z2ui5_if_ifm_types"]},
     "unused_variables": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "wrong_abapdoc_position": true,
 
