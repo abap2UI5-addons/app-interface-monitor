@@ -155,6 +155,13 @@ Where the TODO left a choice open, the simplest that met its "Done when":
   `Z01` and begin with the client. The test of the tables is the test include of
   `z2ui5_cl_ifm_db`, which 1.2 creates with the row types only: that keeps all SQL, the
   tests' too, in that class.
+- **1.3** `z2ui5_cl_ifm_db` has static methods per table (`interface_*`, `message_*`,
+  `key_*`, `content_*`, `history_*`), takes ranges for what a search selects by
+  (`ty_s_where`) and commits nothing. An insert of a row that exists, and an update of one
+  that does not, raise `z2ui5_cx_ifm_error`; a read of a row that does not exist returns it
+  initial. Paging is not SQL: `OFFSET` comes with 7.51, so a search reads up to `max_rows` rows
+  and the caller drops what it skips. A key search is a select of its own
+  (`key_ids`) whose ids then restrict the messages - no subquery.
 
 ## Needed in technical-api
 
