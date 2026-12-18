@@ -171,7 +171,7 @@ Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
   messages, a result dialog: so many processed, so many failed again.
 - [ ] **2.5 The interfaces: `z2ui5_cl_ifm_app_cfg`.** List, create, change and delete the
   entries of the registry.
-- [ ] **2.6 Entry in README.** How the app is started, with a screenshot of the list and of a
+- [x] **2.6 Entry in README.** How the app is started, with a screenshot of the list and of a
   message.
 
 ## 3 - The IDoc adapter (`src/01`)
