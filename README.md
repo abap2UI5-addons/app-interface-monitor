@@ -2,8 +2,10 @@
 
 Monitor, fix and restart interface messages in SAP – one place for IDocs, REST, RFC and more.
 
-> **Status: plan.** Nothing is built yet. This file says what the project is going to be;
-> [TODO.md](TODO.md) is the list of tasks it is built by, in their order.
+> **Status: in development.** The core and [the app](#the-app) are built: the list, the
+> message, correct and restart. The adapters, notification, authorization and clean-up are not
+> yet. This file still says what the project is going to be; [TODO.md](TODO.md) is the list of
+> tasks it is built by, in their order, and ticks what is done.
 
 ## The problem
 
@@ -28,6 +30,19 @@ Around that:
 - **Notify**: a mail to the person in charge when a message fails, set per interface.
 - **Authorize**: purchasing sees the purchasing interfaces and corrects only those.
 - **Clean up**: messages are deleted after a retention time, set per interface.
+
+## The app
+
+Start `z2ui5_cl_ifm_app` like any abap2UI5 app: its name on the abap2UI5 start page, or
+`.../sap/bc/z2ui5?app_start=z2ui5_cl_ifm_app`. The list filters by interface, time and business
+key and counts the messages per status; a row opens the message - the error with the field it is
+about, the keys and the content - where `Edit` corrects it and `Process again` restarts it.
+Several failed messages are restarted at once from the list.
+
+[![The list of the messages with their status, interface, partner and error, and a failed message opened: the error "Material 4703 does not exist in plant 1000" with its field MATERIAL, its key and its JSON content, with Edit and Process again](docs/readme/app.webp)](docs/readme/app.webp)
+
+Taken on the transpiled runtime of abap2UI5 (no SAP system) with made-up messages of four
+interfaces.
 
 ## An example
 
