@@ -59,8 +59,9 @@
     // z2ui5_cx_ifm_error) are excluded where a rule reads their own code and
     // finds something (check_subrc, cyclic_oo - the context class raises the
     // exception, which reads the context class -, dangerous_statement,
-    // catch_and_raise, unreachable_code, unnecessary_continue, the unused_*
-    // rules):
+    // catch_and_raise, classic_exceptions_overlap - the RFC failures of
+    // sys_fm_get_interface share one value -, unreachable_code,
+    // unnecessary_continue, the unused_* rules):
     // they are never edited here (AGENTS.md), a finding is fixed in
     // technical-api.
 
@@ -69,7 +70,7 @@
     "catch_and_raise": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "check_abstract": true,
     "check_subrc": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
-    "classic_exceptions_overlap": true,
+    "classic_exceptions_overlap": {"exclude": ["z2ui5_cl_ifm_context"]},
     "clear_exporting_parameters": true,
     "cyclic_oo": {"exclude": ["z2ui5_cl_ifm_context", "z2ui5_cx_ifm_error"]},
     "dangerous_statement": {"exclude": ["z2ui5_cl_ifm_context"]},

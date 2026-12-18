@@ -1,6 +1,6 @@
 {
   "master": "abap-util/technical-api",
-  "commit": "79805f91804d188dec97436d770312f135891ae9",
+  "commit": "798e06b3e679e07911ad895571c21f90299cdd3c",
   "rename": [
     [
       "z2ui5_cl_ifm_context",
