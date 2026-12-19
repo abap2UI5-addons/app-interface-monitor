@@ -181,9 +181,10 @@ CLASS z2ui5_cl_ifm DEFINITION
     CONSTANTS c_package_size TYPE i VALUE 1000.
 
     "! Deletes the messages of an interface received or logged before a time,
-    "! with their keys, content versions and history, from all five tables -
-    "! in packages, <strong>each committed</strong>, so that a large clean-up
-    "! holds no lock on the tables for long and what is done stays done.
+    "! with their keys, content versions and history, from the four message
+    "! tables - in packages, <strong>each committed</strong>, so that a large
+    "! clean-up holds no lock on the tables for long and what is done stays
+    "! done. The interface itself stays registered.
     "! @parameter interface    | the name of the interface, in any case
     "! @parameter timestamp    | the time, UTC; messages before it are deleted
     "! @parameter package_size | the number of messages per package and commit
