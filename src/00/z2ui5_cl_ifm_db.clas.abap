@@ -9,28 +9,28 @@ CLASS z2ui5_cl_ifm_db DEFINITION
     "! A row of the registered interfaces.
     TYPES ty_s_interface TYPE z2ui5_t_ifm_01.
     "! The rows of the registered interfaces.
-    TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH EMPTY KEY.
+    TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH DEFAULT KEY.
     "! A row of the messages.
     TYPES ty_s_message TYPE z2ui5_t_ifm_02.
     "! The rows of the messages.
-    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH EMPTY KEY.
+    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH DEFAULT KEY.
     "! A row of the business keys.
     TYPES ty_s_key TYPE z2ui5_t_ifm_03.
     "! The rows of the business keys.
-    TYPES ty_t_key TYPE STANDARD TABLE OF ty_s_key WITH EMPTY KEY.
+    TYPES ty_t_key TYPE STANDARD TABLE OF ty_s_key WITH DEFAULT KEY.
     "! A row of the content versions.
     TYPES ty_s_content TYPE z2ui5_t_ifm_04.
     "! The rows of the content versions.
-    TYPES ty_t_content TYPE STANDARD TABLE OF ty_s_content WITH EMPTY KEY.
+    TYPES ty_t_content TYPE STANDARD TABLE OF ty_s_content WITH DEFAULT KEY.
     "! A row of the history.
     TYPES ty_s_history TYPE z2ui5_t_ifm_05.
     "! The rows of the history.
-    TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH EMPTY KEY.
+    TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH DEFAULT KEY.
 
     "! The id of a message.
     TYPES ty_id TYPE z2ui5_t_ifm_02-id.
     "! Ids of messages.
-    TYPES ty_t_id TYPE STANDARD TABLE OF ty_id WITH EMPTY KEY.
+    TYPES ty_t_id TYPE STANDARD TABLE OF ty_id WITH DEFAULT KEY.
     "! Message ids to select.
     TYPES ty_r_id TYPE RANGE OF z2ui5_t_ifm_02-id.
     "! Interfaces to select.
@@ -51,7 +51,7 @@ CLASS z2ui5_cl_ifm_db DEFINITION
         number TYPE i,
       END OF ty_s_count.
     "! The number of messages per status.
-    TYPES ty_t_count TYPE STANDARD TABLE OF ty_s_count WITH EMPTY KEY.
+    TYPES ty_t_count TYPE STANDARD TABLE OF ty_s_count WITH DEFAULT KEY.
 
     TYPES:
       "! What messages are selected by: every range that is empty selects all.
@@ -233,30 +233,32 @@ ENDCLASS.
 CLASS z2ui5_cl_ifm_db IMPLEMENTATION.
 
   METHOD interface_save.
-    MODIFY z2ui5_t_ifm_01 FROM @row.
+    MODIFY z2ui5_t_ifm_01 FROM row.
   ENDMETHOD.
 
   METHOD interface_read.
-    SELECT SINGLE * FROM z2ui5_t_ifm_01
-      WHERE name = @name
-      INTO @result.
+    DATA temp5 TYPE string.
+    temp5 = name.
+    SELECT SINGLE * FROM z2ui5_t_ifm_01 INTO result
+      WHERE name = temp5.
     IF sy-subrc <> 0.
       CLEAR result.
     ENDIF.
   ENDMETHOD.
 
   METHOD interface_read_all.
-    SELECT * FROM z2ui5_t_ifm_01
-      ORDER BY name
-      INTO TABLE @result.
+    SELECT * FROM z2ui5_t_ifm_01 INTO TABLE result
+      ORDER BY name.
   ENDMETHOD.
 
   METHOD interface_delete.
-    DELETE FROM z2ui5_t_ifm_01 WHERE name = @name.
+    DATA temp71 TYPE string.
+    temp71 = name.
+    DELETE FROM z2ui5_t_ifm_01 WHERE name = temp71.
   ENDMETHOD.
 
   METHOD message_insert.
-    INSERT z2ui5_t_ifm_02 FROM @row.
+    INSERT z2ui5_t_ifm_02 FROM row.
     IF sy-subrc <> 0.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
@@ -265,7 +267,7 @@ CLASS z2ui5_cl_ifm_db IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD message_update.
-    UPDATE z2ui5_t_ifm_02 FROM @row.
+    UPDATE z2ui5_t_ifm_02 FROM row.
     IF sy-subrc <> 0.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
@@ -274,83 +276,87 @@ CLASS z2ui5_cl_ifm_db IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD message_read.
-    SELECT SINGLE * FROM z2ui5_t_ifm_02
-      WHERE id = @id
-      INTO @result.
+    DATA temp6 TYPE string.
+    temp6 = id.
+    SELECT SINGLE * FROM z2ui5_t_ifm_02 INTO result
+      WHERE id = temp6.
     IF sy-subrc <> 0.
       CLEAR result.
     ENDIF.
   ENDMETHOD.
 
   METHOD message_search.
-    SELECT * FROM z2ui5_t_ifm_02
-      WHERE id        IN @where-t_id
-        AND interface IN @where-t_interface
-        AND status    IN @where-t_status
-        AND timestamp IN @where-t_timestamp
-      ORDER BY timestamp DESCENDING, id DESCENDING
-      INTO TABLE @result
-      UP TO @max_rows ROWS.
+    SELECT * FROM z2ui5_t_ifm_02 UP TO max_rows ROWS INTO TABLE result
+      WHERE id        IN where-t_id
+        AND interface IN where-t_interface
+        AND status    IN where-t_status
+        AND timestamp IN where-t_timestamp
+      ORDER BY timestamp DESCENDING id DESCENDING.
   ENDMETHOD.
 
   METHOD message_count.
-    SELECT status, COUNT( * ) AS number FROM z2ui5_t_ifm_02
-      WHERE id        IN @where-t_id
-        AND interface IN @where-t_interface
-        AND status    IN @where-t_status
-        AND timestamp IN @where-t_timestamp
+    SELECT status COUNT( * ) AS number FROM z2ui5_t_ifm_02 INTO CORRESPONDING FIELDS OF TABLE result
+      WHERE id        IN where-t_id
+        AND interface IN where-t_interface
+        AND status    IN where-t_status
+        AND timestamp IN where-t_timestamp
       GROUP BY status
-      ORDER BY status
-      INTO CORRESPONDING FIELDS OF TABLE @result.
+      ORDER BY status.
   ENDMETHOD.
 
   METHOD message_ids_before.
-    SELECT id FROM z2ui5_t_ifm_02
-      WHERE interface = @interface
-        AND timestamp < @timestamp
-      ORDER BY id
-      INTO TABLE @result
-      UP TO @max_rows ROWS.
+    DATA temp7 LIKE timestamp.
+    temp7 = timestamp.
+    DATA temp1 TYPE string.
+    temp1 = interface.
+    SELECT id FROM z2ui5_t_ifm_02 UP TO max_rows ROWS INTO TABLE result
+      WHERE interface = temp1
+        AND timestamp < temp7
+      ORDER BY id.
   ENDMETHOD.
 
   METHOD message_delete.
     IF t_id IS INITIAL.
       RETURN.
     ENDIF.
-    DELETE FROM z2ui5_t_ifm_02 WHERE id IN @t_id.
-    DELETE FROM z2ui5_t_ifm_03 WHERE id IN @t_id.
-    DELETE FROM z2ui5_t_ifm_04 WHERE id IN @t_id.
-    DELETE FROM z2ui5_t_ifm_05 WHERE id IN @t_id.
+    DELETE FROM z2ui5_t_ifm_02 WHERE id IN t_id.
+    DELETE FROM z2ui5_t_ifm_03 WHERE id IN t_id.
+    DELETE FROM z2ui5_t_ifm_04 WHERE id IN t_id.
+    DELETE FROM z2ui5_t_ifm_05 WHERE id IN t_id.
   ENDMETHOD.
 
   METHOD key_save.
     DATA lt_key TYPE ty_t_key.
 
     lt_key = t_key.
-    LOOP AT lt_key REFERENCE INTO DATA(lr_key).
+    DATA temp72 LIKE LINE OF lt_key.
+    DATA lr_key LIKE REF TO temp72.
+    LOOP AT lt_key REFERENCE INTO lr_key.
       lr_key->id = id.
     ENDLOOP.
-    DELETE FROM z2ui5_t_ifm_03 WHERE id = @id.
-    MODIFY z2ui5_t_ifm_03 FROM TABLE @lt_key.
+    DATA temp73 TYPE string.
+    temp73 = id.
+    DELETE FROM z2ui5_t_ifm_03 WHERE id = temp73.
+    MODIFY z2ui5_t_ifm_03 FROM TABLE lt_key.
   ENDMETHOD.
 
   METHOD key_read.
-    SELECT * FROM z2ui5_t_ifm_03
-      WHERE id = @id
-      ORDER BY name
-      INTO TABLE @result.
+    DATA temp8 TYPE string.
+    temp8 = id.
+    SELECT * FROM z2ui5_t_ifm_03 INTO TABLE result
+      WHERE id = temp8
+      ORDER BY name.
   ENDMETHOD.
 
   METHOD key_ids.
-    SELECT DISTINCT id FROM z2ui5_t_ifm_03
-      WHERE name  IN @t_name
-        AND value IN @t_value
-      ORDER BY id
-      INTO TABLE @result.
+    SELECT DISTINCT id FROM z2ui5_t_ifm_03 INTO TABLE result
+      WHERE name  IN t_name
+        AND value IN t_value
+      ORDER BY id.
   ENDMETHOD.
 
   METHOD content_insert.
-    INSERT z2ui5_t_ifm_04 FROM @row.
+    INSERT z2ui5_t_ifm_04 FROM row.
     IF sy-subrc <> 0.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
@@ -359,24 +365,28 @@ CLASS z2ui5_cl_ifm_db IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD content_read.
-    SELECT SINGLE * FROM z2ui5_t_ifm_04
-      WHERE id      = @id
-        AND version = @version
-      INTO @result.
+    DATA temp9 LIKE version.
+    temp9 = version.
+    DATA temp2 TYPE string.
+    temp2 = id.
+    SELECT SINGLE * FROM z2ui5_t_ifm_04 INTO result
+      WHERE id      = temp2
+        AND version = temp9.
     IF sy-subrc <> 0.
       CLEAR result.
     ENDIF.
   ENDMETHOD.
 
   METHOD content_read_all.
-    SELECT * FROM z2ui5_t_ifm_04
-      WHERE id = @id
-      ORDER BY version
-      INTO TABLE @result.
+    DATA temp10 TYPE string.
+    temp10 = id.
+    SELECT * FROM z2ui5_t_ifm_04 INTO TABLE result
+      WHERE id = temp10
+      ORDER BY version.
   ENDMETHOD.
 
   METHOD history_insert.
-    INSERT z2ui5_t_ifm_05 FROM @row.
+    INSERT z2ui5_t_ifm_05 FROM row.
     IF sy-subrc <> 0.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
@@ -385,16 +395,18 @@ CLASS z2ui5_cl_ifm_db IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD history_read.
-    SELECT * FROM z2ui5_t_ifm_05
-      WHERE id = @id
-      ORDER BY counter
-      INTO TABLE @result.
+    DATA temp11 TYPE string.
+    temp11 = id.
+    SELECT * FROM z2ui5_t_ifm_05 INTO TABLE result
+      WHERE id = temp11
+      ORDER BY counter.
   ENDMETHOD.
 
   METHOD history_max_counter.
-    SELECT MAX( counter ) FROM z2ui5_t_ifm_05
-      WHERE id = @id
-      INTO @result.
+    DATA temp12 TYPE string.
+    temp12 = id.
+    SELECT MAX( counter ) FROM z2ui5_t_ifm_05 INTO result
+      WHERE id = temp12.
   ENDMETHOD.
 
 ENDCLASS.

@@ -19,7 +19,10 @@ CLASS ltcl_sys IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD db_commit.
-    z2ui5_cl_ifm_db=>interface_save( VALUE #( name = c_interface ) ).
+    DATA temp1 TYPE z2ui5_cl_ifm_db=>ty_s_interface.
+    CLEAR temp1.
+    temp1-name = c_interface.
+    z2ui5_cl_ifm_db=>interface_save( temp1 ).
 
     z2ui5_cl_ifm_sys=>db_commit( ).
     z2ui5_cl_ifm_context=>db_rollback( ).

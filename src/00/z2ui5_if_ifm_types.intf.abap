@@ -58,7 +58,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       "! cs_source-stored or the name of an adapter
       source      TYPE string,
     END OF ty_s_message.
-  TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH EMPTY KEY.
+  TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH DEFAULT KEY.
 
   TYPES:
     "! A business key of a message, to search by: order number, supplier.
@@ -66,7 +66,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       name  TYPE string,
       value TYPE string,
     END OF ty_s_key.
-  TYPES ty_t_key TYPE STANDARD TABLE OF ty_s_key WITH EMPTY KEY.
+  TYPES ty_t_key TYPE STANDARD TABLE OF ty_s_key WITH DEFAULT KEY.
 
   TYPES:
     "! An entry of the history of a message.
@@ -77,7 +77,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       action    TYPE string,
       text      TYPE string,
     END OF ty_s_history.
-  TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH EMPTY KEY.
+  TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH DEFAULT KEY.
 
   TYPES:
     "! What the list is filtered by. An initial field filters nothing.
@@ -114,7 +114,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       auth_group     TYPE string,
       description    TYPE string,
     END OF ty_s_interface.
-  TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH EMPTY KEY.
+  TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH DEFAULT KEY.
 
   TYPES:
     "! What the restart of one message of many came to.
@@ -127,7 +127,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       "! why it was not restarted, or the error it failed with again
       error     TYPE string,
     END OF ty_s_restart.
-  TYPES ty_t_restart TYPE STANDARD TABLE OF ty_s_restart WITH EMPTY KEY.
+  TYPES ty_t_restart TYPE STANDARD TABLE OF ty_s_restart WITH DEFAULT KEY.
 
   TYPES:
     "! The number of messages of a status.
@@ -136,7 +136,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       status TYPE string,
       count  TYPE i,
     END OF ty_s_count.
-  TYPES ty_t_count TYPE STANDARD TABLE OF ty_s_count WITH EMPTY KEY.
+  TYPES ty_t_count TYPE STANDARD TABLE OF ty_s_count WITH DEFAULT KEY.
 
   TYPES:
     "! A version of the content of a message: the first as received, each
@@ -148,7 +148,7 @@ INTERFACE z2ui5_if_ifm_types PUBLIC.
       user      TYPE string,
       timestamp TYPE timestamp,
     END OF ty_s_content.
-  TYPES ty_t_content TYPE STANDARD TABLE OF ty_s_content WITH EMPTY KEY.
+  TYPES ty_t_content TYPE STANDARD TABLE OF ty_s_content WITH DEFAULT KEY.
 
   TYPES:
     "! A message with everything that belongs to it.
