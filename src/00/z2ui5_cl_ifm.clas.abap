@@ -52,7 +52,7 @@ CLASS z2ui5_cl_ifm DEFINITION
     "! FAILED with the text of the exception and of its previous ones, the
     "! field it names, history, commit.</li>
     "! </ol>
-    "! <strong>process( ) commits</strong> - three times. It is called at the
+    "! <strong>process( ) commits</strong> - twice. It is called at the
     "! entry of an inbound call, with nothing open in the caller's LUW: what
     "! the caller wrote before is committed with the message, or rolled back
     "! with the handler's work. A message that fails does not raise: its
