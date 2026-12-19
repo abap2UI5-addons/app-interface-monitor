@@ -13,9 +13,9 @@ CLASS z2ui5_cl_ifm DEFINITION
 
     "! Registers an interface, or changes it when it is registered already.
     "! The name and the handler class are kept in upper case.
-    "! Raises z2ui5_cx_ifm_error for no name, another direction, or a
-    "! handler class that does not exist or does not implement
-    "! z2ui5_if_ifm_handler.
+    "! Raises z2ui5_cx_ifm_error for no name, a name longer than 30
+    "! characters, another direction, or a handler class that does not exist
+    "! or does not implement z2ui5_if_ifm_handler.
     "! @parameter interface | the interface: a name, the direction IN or OUT, and - if its
     "!                        messages are processed here - a class implementing
     "!                        z2ui5_if_ifm_handler

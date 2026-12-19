@@ -189,6 +189,7 @@ CLASS ltcl_registry DEFINITION FINAL
     METHODS register_and_read          FOR TESTING.
     METHODS register_changes           FOR TESTING.
     METHODS register_without_name      FOR TESTING.
+    METHODS register_name_too_long     FOR TESTING.
     METHODS register_wrong_direction   FOR TESTING.
     METHODS register_handler_unknown   FOR TESTING.
     METHODS register_handler_wrong     FOR TESTING.
@@ -243,6 +244,19 @@ CLASS ltcl_registry IMPLEMENTATION.
         cl_abap_unit_assert=>fail( `an interface needs a name` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD register_name_too_long.
+    " 31 characters - the field NAME has 30
+    DATA(lv_name) = `TEST_REGISTRY_NAME_TOO_LONG_31C`.
+
+    TRY.
+        z2ui5_cl_ifm=>register( VALUE #( name      = lv_name
+                                         direction = `IN` ) ).
+        cl_abap_unit_assert=>fail( `a name longer than 30 characters is refused` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>interface_read( lv_name ) ).
   ENDMETHOD.
 
   METHOD register_wrong_direction.
