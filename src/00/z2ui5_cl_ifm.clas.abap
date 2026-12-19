@@ -787,19 +787,20 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
 
   METHOD error_text.
     DATA lv_count TYPE i.
-    DATA lv_last  TYPE string.
+    DATA lt_text  TYPE string_table.
 
     " the exception and its previous ones, each text once
     DATA(lo_error) = error.
     WHILE lo_error IS BOUND AND lv_count < 20.
       lv_count = lv_count + 1.
       DATA(lv_text) = condense( z2ui5_cx_ifm_error=>get_text_own_by_x( lo_error ) ).
-      IF lv_text IS NOT INITIAL AND lv_text <> lv_last.
-        result = COND #( WHEN result IS INITIAL THEN lv_text ELSE |{ result }; { lv_text }| ).
-        lv_last = lv_text.
+      IF lv_text IS NOT INITIAL AND NOT line_exists( lt_text[ table_line = lv_text ] ).
+        INSERT lv_text INTO TABLE lt_text.
       ENDIF.
       lo_error = lo_error->previous.
     ENDWHILE.
+    result = concat_lines_of( table = lt_text
+                              sep   = `; ` ).
 
     IF result IS INITIAL.
       result = z2ui5_cl_ifm_context=>rtti_get_classname_by_ref( error ).
