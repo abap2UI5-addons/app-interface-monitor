@@ -13,9 +13,9 @@ CLASS z2ui5_cl_ifm DEFINITION
 
     "! Registers an interface, or changes it when it is registered already.
     "! The name and the handler class are kept in upper case.
-    "! Raises z2ui5_cx_ifm_error for no name, another direction, or a
-    "! handler class that does not exist or does not implement
-    "! z2ui5_if_ifm_handler.
+    "! Raises z2ui5_cx_ifm_error for no name, a name longer than 30
+    "! characters, another direction, or a handler class that does not exist
+    "! or does not implement z2ui5_if_ifm_handler.
     "! @parameter interface | the interface: a name, the direction IN or OUT, and - if its
     "!                        messages are processed here - a class implementing
     "!                        z2ui5_if_ifm_handler
@@ -52,7 +52,7 @@ CLASS z2ui5_cl_ifm DEFINITION
     "! FAILED with the text of the exception and of its previous ones, the
     "! field it names, history, commit.</li>
     "! </ol>
-    "! <strong>process( ) commits</strong> - three times. It is called at the
+    "! <strong>process( ) commits</strong> - twice. It is called at the
     "! entry of an inbound call, with nothing open in the caller's LUW: what
     "! the caller wrote before is committed with the message, or rolled back
     "! with the handler's work. A message that fails does not raise: its
@@ -181,9 +181,10 @@ CLASS z2ui5_cl_ifm DEFINITION
     CONSTANTS c_package_size TYPE i VALUE 1000.
 
     "! Deletes the messages of an interface received or logged before a time,
-    "! with their keys, content versions and history, from all five tables -
-    "! in packages, <strong>each committed</strong>, so that a large clean-up
-    "! holds no lock on the tables for long and what is done stays done.
+    "! with their keys, content versions and history, from the four message
+    "! tables - in packages, <strong>each committed</strong>, so that a large
+    "! clean-up holds no lock on the tables for long and what is done stays
+    "! done. The interface itself stays registered.
     "! @parameter interface    | the name of the interface, in any case
     "! @parameter timestamp    | the time, UTC; messages before it are deleted
     "! @parameter package_size | the number of messages per package and commit
@@ -687,6 +688,10 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
     " no such lock module (ABAP Cloud, the transpiler) the restart goes on
     " unlocked - AGENTS.md, 1.8
     IF lv_subrc = 1.
+      " the owner can be missing (the lock API of ABAP Cloud may not name one)
+      IF lv_owner IS INITIAL.
+        lv_owner = `another user`.
+      ENDIF.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
           val = |Message { id } is locked by { lv_owner }|.
@@ -786,19 +791,20 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
 
   METHOD error_text.
     DATA lv_count TYPE i.
-    DATA lv_last  TYPE string.
+    DATA lt_text  TYPE string_table.
 
     " the exception and its previous ones, each text once
     DATA(lo_error) = error.
     WHILE lo_error IS BOUND AND lv_count < 20.
       lv_count = lv_count + 1.
       DATA(lv_text) = condense( z2ui5_cx_ifm_error=>get_text_own_by_x( lo_error ) ).
-      IF lv_text IS NOT INITIAL AND lv_text <> lv_last.
-        result = COND #( WHEN result IS INITIAL THEN lv_text ELSE |{ result }; { lv_text }| ).
-        lv_last = lv_text.
+      IF lv_text IS NOT INITIAL AND NOT line_exists( lt_text[ table_line = lv_text ] ).
+        INSERT lv_text INTO TABLE lt_text.
       ENDIF.
       lo_error = lo_error->previous.
     ENDWHILE.
+    result = concat_lines_of( table = lt_text
+                              sep   = `; ` ).
 
     IF result IS INITIAL.
       result = z2ui5_cl_ifm_context=>rtti_get_classname_by_ref( error ).

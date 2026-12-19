@@ -43,6 +43,13 @@ CLASS z2ui5_cl_ifm_pretty DEFINITION
   PROTECTED SECTION.
 
   PRIVATE SECTION.
+    "! val with every line feed, carriage return and tab turned into a blank
+    CLASS-METHODS blanks
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
     CLASS-METHODS line
       IMPORTING
         !level        TYPE i
@@ -56,13 +63,14 @@ ENDCLASS.
 CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
 
   METHOD pretty.
-    DATA(lv_text) = condense( val = val
-                              del = ` ` ).
+    " a line feed, a carriage return or a tab before the first bracket or
+    " tag is whitespace too
+    DATA(lv_text) = condense( blanks( val ) ).
     IF lv_text IS INITIAL.
       result = val.
       RETURN.
     ENDIF.
-    CASE substring( val = shift_left( val ) len = 1 ).
+    CASE substring( val = lv_text len = 1 ).
       WHEN `{` OR `[`.
         result = json( val ).
       WHEN `<`.
@@ -163,14 +171,15 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
     WHILE lv_rest IS NOT INITIAL.
       DATA(lv_open) = find( val = lv_rest sub = `<` ).
       IF lv_open < 0.
-        DATA(lv_text) = condense( lv_rest ).
+        DATA(lv_text) = condense( blanks( lv_rest ) ).
         IF lv_text IS NOT INITIAL.
           INSERT VALUE #( text = lv_text kind = `TEXT` ) INTO TABLE lt_token.
         ENDIF.
         EXIT.
       ENDIF.
       IF lv_open > 0.
-        lv_text = condense( substring( val = lv_rest len = lv_open ) ).
+        " the line breaks and the indentation between the tags go
+        lv_text = condense( blanks( substring( val = lv_rest len = lv_open ) ) ).
         IF lv_text IS NOT INITIAL.
           INSERT VALUE #( text = lv_text kind = `TEXT` ) INTO TABLE lt_token.
         ENDIF.
@@ -224,6 +233,12 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
     ENDIF.
     result = concat_lines_of( table = lt_line
                               sep   = cl_abap_char_utilities=>newline ).
+  ENDMETHOD.
+
+  METHOD blanks.
+    result = translate( val  = val
+                        from = |\n\r\t|
+                        to   = `   ` ).
   ENDMETHOD.
 
   METHOD line.

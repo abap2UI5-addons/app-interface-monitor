@@ -51,6 +51,8 @@ CLASS ltd_handler DEFINITION FINAL.
         ok         TYPE string VALUE `OK`,
         "! raises an exception with a previous one
         fail       TYPE string VALUE `FAIL`,
+        "! raises an exception whose chain has its own text again further down
+        repeat     TYPE string VALUE `REPEAT`,
         "! writes an interface TEST_IFM_WRITTEN, then raises
         write_fail TYPE string VALUE `WRITE_FAIL`,
         "! raises an exception that names the field CUSTOMER
@@ -98,6 +100,13 @@ CLASS ltd_handler IMPLEMENTATION.
           EXPORTING
             val      = `Order could not be posted`
             previous = NEW z2ui5_cx_ifm_error( `Customer 4711 does not exist` ).
+
+      WHEN cs_mode-repeat.
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val      = `Order could not be posted`
+            previous = NEW z2ui5_cx_ifm_error( val      = `Customer 4711 does not exist`
+                                               previous = NEW z2ui5_cx_ifm_error( `Order could not be posted` ) ).
 
       WHEN cs_mode-write_fail.
         z2ui5_cl_ifm_db=>interface_save( VALUE #( name = c_written ) ).
@@ -189,6 +198,7 @@ CLASS ltcl_registry DEFINITION FINAL
     METHODS register_and_read          FOR TESTING.
     METHODS register_changes           FOR TESTING.
     METHODS register_without_name      FOR TESTING.
+    METHODS register_name_too_long     FOR TESTING.
     METHODS register_wrong_direction   FOR TESTING.
     METHODS register_handler_unknown   FOR TESTING.
     METHODS register_handler_wrong     FOR TESTING.
@@ -243,6 +253,19 @@ CLASS ltcl_registry IMPLEMENTATION.
         cl_abap_unit_assert=>fail( `an interface needs a name` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD register_name_too_long.
+    " 31 characters - the field NAME has 30
+    DATA(lv_name) = `TEST_REGISTRY_NAME_TOO_LONG_31C`.
+
+    TRY.
+        z2ui5_cl_ifm=>register( VALUE #( name      = lv_name
+                                         direction = `IN` ) ).
+        cl_abap_unit_assert=>fail( `a name longer than 30 characters is refused` ).
+      CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>interface_read( lv_name ) ).
   ENDMETHOD.
 
   METHOD register_wrong_direction.
@@ -310,6 +333,7 @@ CLASS ltcl_process DEFINITION FINAL
     METHODS register_handler           FOR TESTING.
     METHODS processed                  FOR TESTING.
     METHODS failed_with_text           FOR TESTING.
+    METHODS failed_text_once           FOR TESTING.
     METHODS failed_rolls_back          FOR TESTING.
     METHODS failed_with_field          FOR TESTING.
     METHODS failed_handler_not_created FOR TESTING.
@@ -426,6 +450,18 @@ CLASS ltcl_process IMPLEMENTATION.
                                         act = lines( z2ui5_cl_ifm_db=>key_read( lv_id ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( z2ui5_cl_ifm_db=>content_read_all( lv_id ) ) ).
+  ENDMETHOD.
+
+  METHOD failed_text_once.
+    lth_double=>register( interface = c_interface
+                          mode      = ltd_handler=>cs_mode-repeat ).
+
+    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+                                         payload   = `{}` ).
+
+    " the text of the chain each once, though not one after the other
+    cl_abap_unit_assert=>assert_equals( exp = `Order could not be posted; Customer 4711 does not exist`
+                                        act = z2ui5_cl_ifm_db=>message_read( lv_id )-error ).
   ENDMETHOD.
 
   METHOD failed_with_field.
