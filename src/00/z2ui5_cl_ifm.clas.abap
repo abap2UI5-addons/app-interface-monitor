@@ -688,6 +688,10 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
     " no such lock module (ABAP Cloud, the transpiler) the restart goes on
     " unlocked - AGENTS.md, 1.8
     IF lv_subrc = 1.
+      " the owner can be missing (the lock API of ABAP Cloud may not name one)
+      IF lv_owner IS INITIAL.
+        lv_owner = `another user`.
+      ENDIF.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
           val = |Message { id } is locked by { lv_owner }|.
