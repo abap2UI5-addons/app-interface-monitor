@@ -13,11 +13,12 @@ function checkout(dir, repo, sha) {
 }
 checkout(home, "abap2UI5/abap2UI5", read("pins.json").framework);
 run(home, "npm", "ci", "--no-audit", "--no-fund");
-const copy = (src, dest) => fs.cpSync(src, home + "/src/" + dest, {recursive:true,
+// Preserve the comma in the app’s multi-column ORDER BY for SQLite.
+run(home, "npm", "run", "downport");
+const copy = (src, dest) => fs.cpSync(src, home + "/node/downport/" + dest, {recursive:true,
   filter: file => !file.endsWith(".testclasses.abap")});
 copy("../src", "zz_addon");
 copy("fixtures", "zz_browser");
-run(home, "npm", "run", "downport");
 run(home, "node", "node/setup/downport-fix.mjs", "prepare-transpile");
 const config = read(home + "/node/setup/abap_transpile.json");
 config.write_unit_tests = false;
