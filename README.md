@@ -1,5 +1,11 @@
 # app-interface-monitor
 
+**[Open the browser demo](https://abap2ui5-addons.github.io/app-interface-monitor/)** · No SAP login required.
+
+Open the failed **WEB_ORDERS** message, choose **Edit**, change customer `9999` to `1000`, then choose **Save** and **Process again**. The sample handler checks the customer locally. No order is sent.
+
+Use sample data only. Reload the page to reset the demo. [How the demo works](web/README.md)
+
 Monitor, fix and restart interface messages in SAP – one place for IDocs, REST, RFC and more.
 
 > **Status: in development.** The core and [the app](#the-app) are built: the list, the
