@@ -9,9 +9,25 @@ Use sample data only. Reload the page to reset the demo. [How the demo works](we
 Monitor, fix and restart interface messages in SAP – one place for IDocs, REST, RFC and more.
 
 > **Status: in development.** The core and [the app](#the-app) are built: the list, the
-> message, correct and restart. The adapters, notification, authorization and clean-up are not
-> yet. This file still says what the project is going to be; [TODO.md](TODO.md) is the list of
+> message, correct and restart. An experimental inbound IDoc adapter is available.
+> Notifications, general interface authorisations and automated cleanup are pending. This file still says what the project is going to be; [TODO.md](TODO.md) is the list of
 > tasks it is built by, in their order, and ticks what is done.
+
+## Inbound IDocs (experimental)
+
+Standard ABAP only. Enable only in an isolated test client. The adapter checks
+customer object `Z2UI5_IFM`, field `ZIFMSRC` value `IDOC`, with `ACTVT` 03
+for display and additionally 16 for retry. Define this object and field in the
+test system if required. The role covers all inbound partners. Do not assign
+it where partner-specific restrictions are needed. Cloud and systems without
+EDIDC skip the source. IDoc content cannot be edited in this app.
+
+The list considers the newest 200 inbound records for the selected message
+type before filtering by time and status. Business key filters use only stored
+messages. Status 53 means processed, 51/56/60/61/63/65 indicate failure and
+others appear as received. Compare times with WE02 using a test user in the
+system time zone. Reprocessing can post real documents. Follow the
+[system test](AGENTS.md#idoc-pilot) with synthetic data before use.
 
 ## The problem
 

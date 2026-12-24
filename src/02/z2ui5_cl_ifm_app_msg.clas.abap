@@ -321,7 +321,8 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
     s_ui-show_edit    = xsdbool( can_change = abap_true AND s_ui-edit = abap_false ).
     s_ui-show_save    = xsdbool( can_change = abap_true AND s_ui-edit = abap_true ).
-    s_ui-show_restart = s_ui-show_edit.
+    s_ui-show_restart = xsdbool( s_ui-show_edit = abap_true OR
+                                  ( message_id CP `IDOC:*` AND s_head-status = z2ui5_if_ifm_types=>cs_status-failed ) ).
 
   ENDMETHOD.
 

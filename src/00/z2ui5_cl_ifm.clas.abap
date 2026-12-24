@@ -8,6 +8,9 @@ CLASS z2ui5_cl_ifm DEFINITION
   CREATE PUBLIC.
 
   PUBLIC SECTION.
+    TYPES ty_t_adapter TYPE STANDARD TABLE OF REF TO z2ui5_if_ifm_adapter WITH EMPTY KEY.
+    "! Active sources. Each adapter checks its own permissions.
+    CLASS-METHODS get_adapters RETURNING VALUE(result) TYPE ty_t_adapter.
     "! The interface a handler class implements.
     CONSTANTS c_handler_interface TYPE string VALUE `Z2UI5_IF_IFM_HANDLER`.
 
@@ -143,7 +146,7 @@ CLASS z2ui5_cl_ifm DEFINITION
     "! The number of rows search( ) returns when the filter gives none.
     CONSTANTS c_max_rows TYPE i VALUE 100.
 
-    "! Searches the messages stored here, newest first. Every field of the
+    "! Searches stored and adapter messages, newest first. Every field of the
     "! filter that is set restricts the result: the interface and the status
     "! (in any case), the time from and to, the name of a key and its value -
     "! a value with * is a pattern. Then the offset rows are skipped, and at
@@ -156,7 +159,7 @@ CLASS z2ui5_cl_ifm DEFINITION
       RETURNING
         VALUE(result) TYPE z2ui5_if_ifm_types=>ty_t_message.
 
-    "! Counts the messages stored here per status - for every field of the
+    "! Counts stored and adapter messages per status - for every field of the
     "! filter but the status, the maximum number of rows and the offset: the
     "! numbers to choose a status by.
     "! @parameter filter | what to count
@@ -312,6 +315,12 @@ ENDCLASS.
 
 CLASS z2ui5_cl_ifm IMPLEMENTATION.
 
+  METHOD get_adapters.
+    IF z2ui5_cl_ifm_context=>check_abap_cloud( ) = abap_false.
+      INSERT NEW z2ui5_cl_ifm_adp_idoc( ) INTO TABLE result.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD register.
     DATA(ls_interface) = interface.
     ls_interface-name    = to_upper( condense( ls_interface-name ) ).
@@ -452,6 +461,12 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD restart.
+    LOOP AT get_adapters( ) INTO DATA(lo_adapter).
+      IF message_id CP |{ lo_adapter->name( ) }:*|.
+        lo_adapter->restart( message_id ).
+        RETURN.
+      ENDIF.
+    ENDLOOP.
     " checked before the lock - a message that cannot be restarted is not locked
     failed_read( message_id ).
     lock( message_id ).
@@ -487,6 +502,18 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
         CATCH cx_root INTO DATA(lx_restart).
           ls_result-error = error_text( lx_restart ).
       ENDTRY.
+      IF lv_id CP `IDOC:*`.
+        IF ls_result-error IS INITIAL.
+          TRY.
+              ls_result-status = read( lv_id )-message-status.
+              ls_result-processed = xsdbool( ls_result-status = z2ui5_if_ifm_types=>cs_status-processed ).
+            CATCH cx_root INTO DATA(lx_read).
+              ls_result-error = error_text( lx_read ).
+          ENDTRY.
+        ENDIF.
+        INSERT ls_result INTO TABLE result.
+        CONTINUE.
+      ENDIF.
       DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
       ls_result-status    = condense( ls_row-status ).
       ls_result-processed = xsdbool( ls_result-status = z2ui5_if_ifm_types=>cs_status-processed ).
@@ -535,9 +562,17 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
     DATA(lt_row) = z2ui5_cl_ifm_db=>message_search( where    = ls_where
                                                     max_rows = lv_offset + lv_max_rows ).
 
-    LOOP AT lt_row REFERENCE INTO DATA(lr_row) FROM lv_offset + 1.
+    LOOP AT lt_row REFERENCE INTO DATA(lr_row).
       INSERT message_of_row( lr_row->* ) INTO TABLE result.
     ENDLOOP.
+    LOOP AT get_adapters( ) INTO DATA(lo_adapter).
+      INSERT LINES OF lo_adapter->read_messages( filter ) INTO TABLE result.
+    ENDLOOP.
+    SORT result BY timestamp DESCENDING id DESCENDING.
+    IF lv_offset > 0.
+      DELETE result FROM 1 TO lv_offset.
+    ENDIF.
+    DELETE result FROM lv_max_rows + 1.
   ENDMETHOD.
 
   METHOD count.
@@ -561,9 +596,24 @@ CLASS z2ui5_cl_ifm IMPLEMENTATION.
       ENDLOOP.
       INSERT ls_result INTO TABLE result.
     ENDLOOP.
+    DATA(ls_filter) = filter.
+    CLEAR ls_filter-status.
+    LOOP AT get_adapters( ) INTO DATA(lo_adapter).
+      LOOP AT lo_adapter->read_messages( ls_filter ) INTO DATA(ls_message).
+        LOOP AT result ASSIGNING FIELD-SYMBOL(<count>) WHERE status = ls_message-status.
+          <count>-count = <count>-count + 1.
+        ENDLOOP.
+      ENDLOOP.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD read.
+    LOOP AT get_adapters( ) INTO DATA(lo_adapter).
+      IF message_id CP |{ lo_adapter->name( ) }:*|.
+        result-message = lo_adapter->read( message_id ).
+        RETURN.
+      ENDIF.
+    ENDLOOP.
     DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( message_id ).
     IF ls_row IS INITIAL.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
