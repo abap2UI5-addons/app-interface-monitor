@@ -13,6 +13,16 @@ Monitor, fix and restart interface messages in SAP – one place for IDocs, REST
 > Notifications, general interface authorisations and automated cleanup are pending. This file still says what the project is going to be; [TODO.md](TODO.md) is the list of
 > tasks it is built by, in their order, and ticks what is done.
 
+## Interface configuration
+
+Use **Configure interfaces** or start `?app_start=z2ui5_cl_ifm_app_cfg`.
+The existing Z2UI5_IFM check requires ZIFMSRC CONFIG and ACTVT 02 on every
+roundtrip. Only grant it to administrators who may choose handler classes.
+Create a named inbound or outbound interface, optionally select a handler
+implementing `z2ui5_if_ifm_handler` and save. Select a row to edit it.
+Names are fixed. Delete requires confirmation and refuses entries with
+messages. Retention and responsible user are metadata for future jobs.
+
 ## Inbound IDocs (experimental)
 
 Standard ABAP only. Enable only in an isolated test client. The adapter checks
