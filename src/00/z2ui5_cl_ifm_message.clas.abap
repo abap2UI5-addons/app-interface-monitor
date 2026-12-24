@@ -51,7 +51,9 @@ CLASS z2ui5_cl_ifm_message IMPLEMENTATION.
     mv_interface = interface.
     mv_payload   = payload.
     z2ui5_if_ifm_message~set_partner( partner ).
-    LOOP AT t_key REFERENCE INTO DATA(lr_key).
+    DATA temp13 LIKE LINE OF t_key.
+    DATA lr_key LIKE REF TO temp13.
+    LOOP AT t_key REFERENCE INTO lr_key.
       z2ui5_if_ifm_message~add_key( name  = lr_key->name
                                     value = lr_key->value ).
     ENDLOOP.
@@ -71,7 +73,8 @@ CLASS z2ui5_cl_ifm_message IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD z2ui5_if_ifm_message~add_key.
-    DATA(lv_name) = to_upper( condense( name ) ).
+    DATA lv_name TYPE string.
+    lv_name = to_upper( condense( name ) ).
     IF lv_name IS INITIAL.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
         EXPORTING
@@ -83,15 +86,19 @@ CLASS z2ui5_cl_ifm_message IMPLEMENTATION.
           val = |The name of key { lv_name } is longer than { c_key_name_length } characters|.
     ENDIF.
 
-    DATA(lv_value) = condense( value ).
+    DATA lv_value TYPE string.
+    lv_value = condense( value ).
     IF strlen( lv_value ) > c_key_value_length.
       lv_value = substring( val = lv_value
                             len = c_key_value_length ).
     ENDIF.
 
     DELETE mt_key WHERE name = lv_name.
-    INSERT VALUE #( name  = lv_name
-                    value = lv_value ) INTO TABLE mt_key.
+    DATA temp14 TYPE z2ui5_if_ifm_types=>ty_s_key.
+    CLEAR temp14.
+    temp14-name = lv_name.
+    temp14-value = lv_value.
+    INSERT temp14 INTO TABLE mt_key.
     SORT mt_key BY name.
   ENDMETHOD.
 

@@ -39,7 +39,7 @@ CLASS z2ui5_cl_ifm_app DEFINITION
         "! ticked for Process again
         selected     TYPE abap_bool,
       END OF ty_s_row.
-    TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
+    TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH DEFAULT KEY.
 
     TYPES:
       "! An item of the status selection: the status and its number.
@@ -47,7 +47,7 @@ CLASS z2ui5_cl_ifm_app DEFINITION
         key  TYPE string,
         text TYPE string,
       END OF ty_s_status.
-    TYPES ty_t_status TYPE STANDARD TABLE OF ty_s_status WITH EMPTY KEY.
+    TYPES ty_t_status TYPE STANDARD TABLE OF ty_s_status WITH DEFAULT KEY.
 
     TYPES:
       "! An interface to choose in the filter.
@@ -55,7 +55,7 @@ CLASS z2ui5_cl_ifm_app DEFINITION
         name        TYPE string,
         description TYPE string,
       END OF ty_s_interface.
-    TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH EMPTY KEY.
+    TYPES ty_t_interface TYPE STANDARD TABLE OF ty_s_interface WITH DEFAULT KEY.
 
     "! The number of rows a page has.
     CONSTANTS c_page_size TYPE i VALUE 50.
@@ -83,7 +83,7 @@ CLASS z2ui5_cl_ifm_app DEFINITION
         interface TYPE string,
         error     TYPE string,
       END OF ty_s_failed.
-    TYPES ty_t_failed TYPE STANDARD TABLE OF ty_s_failed WITH EMPTY KEY.
+    TYPES ty_t_failed TYPE STANDARD TABLE OF ty_s_failed WITH DEFAULT KEY.
 
     DATA s_restart TYPE ty_s_restart.
     DATA t_failed  TYPE ty_t_failed.
@@ -138,21 +138,22 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
   METHOD z2ui5_if_app~main.
 
     me->client = client.
-    IF client->check_on_init( ).
+    IF client->check_on_init( ) IS NOT INITIAL.
       model_init( ).
       view_display( ).
-    ELSEIF client->check_on_nav_back( ).
+    ELSEIF client->check_on_nav_back( ) IS NOT INITIAL.
       " back from a message: the filter stays, the rows are read again
       TRY.
           CLEAR t_interface.
           model_init( ).
-        CATCH cx_root INTO DATA(lx_error).
+          DATA lx_error TYPE REF TO cx_root.
+        CATCH cx_root INTO lx_error.
           client->message_box_display( text = lx_error->get_text( ) type = `error` ).
       ENDTRY.
       view_display( ).
-    ELSEIF client->check_on_navigated( ).
+    ELSEIF client->check_on_navigated( ) IS NOT INITIAL.
       view_display( ).
-    ELSEIF client->check_on_event( ).
+    ELSEIF client->check_on_event( ) IS NOT INITIAL.
       on_event( ).
     ENDIF.
 
@@ -160,7 +161,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD view_display.
 
-    DATA(view) = z2ui5_cl_ui5_view_builder=>factory(
+    DATA view TYPE REF TO z2ui5_cl_ui5_view_builder.
+    view = z2ui5_cl_ui5_view_builder=>factory(
         )->ele( n = `View` ns = `mvc`
             )->a( n = `xmlns`        v = `sap.m`
             )->a( n = `xmlns:mvc`    v = `sap.ui.core.mvc`
@@ -168,7 +170,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
             )->a( n = `displayBlock` v = `true`
             )->a( n = `height`       v = `100%` ).
 
-    DATA(page) = view->ele( `Shell`
+    DATA page TYPE REF TO z2ui5_cl_ui5_view_builder.
+    page = view->ele( `Shell`
         )->ele( `Page`
             )->a( n = `title` v = `Interface Monitor` ).
 
@@ -302,7 +305,9 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
     TRY.
         CASE client->get_event( ).
           WHEN `CONFIG`.
-            client->nav_app_call( NEW z2ui5_cl_ifm_app_cfg( ) ).
+            DATA temp36 TYPE REF TO z2ui5_cl_ifm_app_cfg.
+            CREATE OBJECT temp36 TYPE z2ui5_cl_ifm_app_cfg.
+            client->nav_app_call( temp36 ).
           WHEN `FILTER`.
             search( ).
           WHEN `MORE`.
@@ -312,7 +317,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
           WHEN `RESTART_MANY`.
             restart_many( ).
         ENDCASE.
-      CATCH cx_root INTO DATA(lx_error).
+        DATA lx_error TYPE REF TO cx_root.
+      CATCH cx_root INTO lx_error.
         client->message_box_display( text = lx_error->get_text( )
                                      type = `error` ).
     ENDTRY.
@@ -321,9 +327,16 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD model_init.
 
-    LOOP AT z2ui5_cl_ifm=>get_interfaces( ) REFERENCE INTO DATA(lr_interface).
-      INSERT VALUE #( name        = lr_interface->name
-                      description = lr_interface->description ) INTO TABLE t_interface.
+    DATA temp37 TYPE z2ui5_if_ifm_types=>ty_t_interface.
+    temp37 = z2ui5_cl_ifm=>get_interfaces( ).
+    DATA temp25 LIKE LINE OF temp37.
+    DATA lr_interface LIKE REF TO temp25.
+    LOOP AT temp37 REFERENCE INTO lr_interface.
+      DATA temp38 TYPE z2ui5_cl_ifm_app=>ty_s_interface.
+      CLEAR temp38.
+      temp38-name = lr_interface->name.
+      temp38-description = lr_interface->description.
+      INSERT temp38 INTO TABLE t_interface.
     ENDLOOP.
     search( ).
 
@@ -331,33 +344,52 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD search.
 
-    DATA(ls_filter) = filter( ).
+    DATA ls_filter TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    ls_filter = filter( ).
 
-    DATA(lv_all) = 0.
+    DATA lv_all TYPE i.
+    lv_all = 0.
     CLEAR t_status.
-    LOOP AT z2ui5_cl_ifm=>count( ls_filter ) REFERENCE INTO DATA(lr_count).
+    DATA temp39 TYPE z2ui5_if_ifm_types=>ty_t_count.
+    temp39 = z2ui5_cl_ifm=>count( ls_filter ).
+    DATA temp26 LIKE LINE OF temp39.
+    DATA lr_count LIKE REF TO temp26.
+    LOOP AT temp39 REFERENCE INTO lr_count.
       lv_all = lv_all + lr_count->count.
-      INSERT VALUE #( key  = lr_count->status
-                      text = |{ to_mixed( lr_count->status ) } ({ lr_count->count })| ) INTO TABLE t_status.
+      DATA temp40 TYPE z2ui5_cl_ifm_app=>ty_s_status.
+      CLEAR temp40.
+      temp40-key = lr_count->status.
+      temp40-text = |{ to_mixed( lr_count->status ) } ({ lr_count->count })|.
+      INSERT temp40 INTO TABLE t_status.
     ENDLOOP.
-    INSERT VALUE #( key  = ``
-                    text = |All ({ lv_all })| ) INTO t_status INDEX 1.
+    DATA temp41 TYPE z2ui5_cl_ifm_app=>ty_s_status.
+    CLEAR temp41.
+    temp41-key = ``.
+    temp41-text = |All ({ lv_all })|.
+    INSERT temp41 INTO t_status INDEX 1.
 
     ls_filter-max_rows = c_page_size.
-    DATA(lt_message) = z2ui5_cl_ifm=>search( ls_filter ).
+    DATA lt_message TYPE z2ui5_if_ifm_types=>ty_t_message.
+    lt_message = z2ui5_cl_ifm=>search( ls_filter ).
     t_row = rows_of_messages( lt_message ).
-    more_visible = xsdbool( lines( lt_message ) = c_page_size ).
+    DATA temp10 TYPE xsdboolean.
+    temp10 = boolc( lines( lt_message ) = c_page_size ).
+    more_visible = temp10.
 
   ENDMETHOD.
 
   METHOD more.
 
-    DATA(ls_filter) = filter( ).
+    DATA ls_filter TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    ls_filter = filter( ).
     ls_filter-max_rows = c_page_size.
     ls_filter-offset   = lines( t_row ).
-    DATA(lt_message) = z2ui5_cl_ifm=>search( ls_filter ).
+    DATA lt_message TYPE z2ui5_if_ifm_types=>ty_t_message.
+    lt_message = z2ui5_cl_ifm=>search( ls_filter ).
     INSERT LINES OF rows_of_messages( lt_message ) INTO TABLE t_row.
-    more_visible = xsdbool( lines( lt_message ) = c_page_size ).
+    DATA temp11 TYPE xsdboolean.
+    temp11 = boolc( lines( lt_message ) = c_page_size ).
+    more_visible = temp11.
 
   ENDMETHOD.
 
@@ -373,7 +405,9 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
     CLEAR s_restart.
     CLEAR t_failed.
-    LOOP AT t_row REFERENCE INTO DATA(lr_row) WHERE selected = abap_true.
+    DATA temp42 LIKE LINE OF t_row.
+    DATA lr_row LIKE REF TO temp42.
+    LOOP AT t_row REFERENCE INTO lr_row WHERE selected = abap_true.
       IF lr_row->status = z2ui5_if_ifm_types=>cs_status-failed.
         INSERT lr_row->id INTO TABLE lt_id.
       ELSE.
@@ -385,15 +419,28 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    LOOP AT z2ui5_cl_ifm=>restart_many( lt_id ) REFERENCE INTO DATA(lr_result).
+    DATA temp43 TYPE z2ui5_if_ifm_types=>ty_t_restart.
+    temp43 = z2ui5_cl_ifm=>restart_many( lt_id ).
+    DATA temp27 LIKE LINE OF temp43.
+    DATA lr_result LIKE REF TO temp27.
+    LOOP AT temp43 REFERENCE INTO lr_result.
       IF lr_result->processed = abap_true.
         s_restart-processed = s_restart-processed + 1.
       ELSE.
         s_restart-failed = s_restart-failed + 1.
         READ TABLE t_row REFERENCE INTO lr_row WITH KEY id = lr_result->id.
-        INSERT VALUE #( id        = lr_result->id
-                        interface = COND #( WHEN sy-subrc = 0 THEN lr_row->interface )
-                        error     = lr_result->error ) INTO TABLE t_failed.
+        DATA temp44 TYPE z2ui5_cl_ifm_app=>ty_s_failed.
+        CLEAR temp44.
+        temp44-id = lr_result->id.
+        DATA temp28 TYPE z2ui5_cl_ifm_app=>ty_s_failed-interface.
+        IF sy-subrc = 0.
+          temp28 = lr_row->interface.
+        ELSE.
+          CLEAR temp28.
+        ENDIF.
+        temp44-interface = temp28.
+        temp44-error = lr_result->error.
+        INSERT temp44 INTO TABLE t_failed.
       ENDIF.
     ENDLOOP.
 
@@ -405,12 +452,14 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD popup_restart.
 
-    DATA(popup) = z2ui5_cl_ui5_view_builder=>factory(
+    DATA popup TYPE REF TO z2ui5_cl_ui5_view_builder.
+    popup = z2ui5_cl_ui5_view_builder=>factory(
         )->ele( n = `FragmentDefinition` ns = `core`
             )->a( n = `xmlns`      v = `sap.m`
             )->a( n = `xmlns:core` v = `sap.ui.core` ).
 
-    DATA(dialog) = popup->ele( `Dialog`
+    DATA dialog TYPE REF TO z2ui5_cl_ui5_view_builder.
+    dialog = popup->ele( `Dialog`
         )->a( n = `title`        v = `Process again`
         )->a( n = `contentWidth` v = `32rem` ).
 
@@ -450,14 +499,15 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD filter.
 
-    result = VALUE #( interface = s_filter-interface
-                      status    = s_filter-status
-                      key_name  = s_filter-key_name
-                      key_value = s_filter-key_value
-                      from      = timestamp_of_date( date = s_filter-date_from
-                                                     time = '000000' )
-                      to        = timestamp_of_date( date = s_filter-date_to
-                                                     time = '235959' ) ).
+    CLEAR result.
+    result-interface = s_filter-interface.
+    result-status = s_filter-status.
+    result-key_name = s_filter-key_name.
+    result-key_value = s_filter-key_value.
+    result-from = timestamp_of_date( date = s_filter-date_from
+time = '000000' ).
+    result-to = timestamp_of_date( date = s_filter-date_to
+time = '235959' ).
 
   ENDMETHOD.
 
@@ -472,7 +522,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
         EXPORTING
           val = |{ date } is no date|.
     ENDIF.
-    DATA(lv_date) = z2ui5_cl_ifm_context=>conv_string_to_date( val    = date
+    DATA lv_date TYPE d.
+    lv_date = z2ui5_cl_ifm_context=>conv_string_to_date( val    = date
                                                                format = `YYYYMMDD` ).
     result = z2ui5_cl_ifm_context=>time_get_stampl_by_date_time( date = lv_date
                                                                  time = time ).
@@ -481,19 +532,38 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   METHOD rows_of_messages.
 
-    DATA(lv_zone) = z2ui5_cl_ifm_context=>time_get_user_timezone( ).
-    LOOP AT messages REFERENCE INTO DATA(lr_message).
-      INSERT VALUE #( id           = lr_message->id
-                      status       = lr_message->status
-                      status_state = SWITCH #( lr_message->status
-                                               WHEN z2ui5_if_ifm_types=>cs_status-processed THEN `Success`
-                                               WHEN z2ui5_if_ifm_types=>cs_status-failed    THEN `Error`
-                                               ELSE `Information` )
-                      interface    = COND #( WHEN lr_message->source = `IDOC` THEN |IDoc: { lr_message->interface }| ELSE lr_message->interface )
-                      partner      = lr_message->partner
-                      time         = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val       = CONV #( lr_message->timestamp )
-                                                                                    time_zone = lv_zone )
-                      error        = lr_message->error ) INTO TABLE result.
+    DATA lv_zone TYPE string.
+    lv_zone = z2ui5_cl_ifm_context=>time_get_user_timezone( ).
+    DATA temp45 LIKE LINE OF messages.
+    DATA lr_message LIKE REF TO temp45.
+    LOOP AT messages REFERENCE INTO lr_message.
+      DATA temp46 TYPE z2ui5_cl_ifm_app=>ty_s_row.
+      CLEAR temp46.
+      temp46-id = lr_message->id.
+      temp46-status = lr_message->status.
+      DATA temp29 TYPE z2ui5_cl_ifm_app=>ty_s_row-status_state.
+      CASE lr_message->status.
+        WHEN z2ui5_if_ifm_types=>cs_status-processed.
+          temp29 = `Success`.
+        WHEN z2ui5_if_ifm_types=>cs_status-failed.
+          temp29 = `Error`.
+        WHEN OTHERS.
+          temp29 = `Information`.
+      ENDCASE.
+      temp46-status_state = temp29.
+      DATA temp30 TYPE z2ui5_cl_ifm_app=>ty_s_row-interface.
+      IF lr_message->source = `IDOC`.
+        temp30 = |IDoc: { lr_message->interface }|.
+      ELSE.
+        temp30 = lr_message->interface.
+      ENDIF.
+      temp46-interface = temp30.
+      temp46-partner = lr_message->partner.
+      DATA temp31 TYPE timestampl.
+      temp31 = lr_message->timestamp.
+      temp46-time = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val = temp31 time_zone = lv_zone ).
+      temp46-error = lr_message->error.
+      INSERT temp46 INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.

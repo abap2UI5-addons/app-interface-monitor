@@ -39,8 +39,12 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
       RAISE EXCEPTION TYPE z2ui5_cx_ifm_error EXPORTING val = `A field exceeds its database length`.
     ENDIF.
     IF original-name IS INITIAL.
-      DATA(lt_entries) = z2ui5_cl_ifm=>get_interfaces( ).
-      IF line_exists( lt_entries[ name = form-name ] ).
+      DATA lt_entries TYPE z2ui5_if_ifm_types=>ty_t_interface.
+      lt_entries = z2ui5_cl_ifm=>get_interfaces( ).
+      DATA temp5 LIKE sy-subrc.
+      READ TABLE lt_entries WITH KEY name = form-name TRANSPORTING NO FIELDS.
+      temp5 = sy-subrc.
+      IF temp5 = 0.
         RAISE EXCEPTION TYPE z2ui5_cx_ifm_error EXPORTING val = `Name already registered. Select the entry to edit it.`.
       ENDIF.
     ELSE.
@@ -64,7 +68,7 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
       RETURN.
     ENDIF.
     CLEAR notice.
-    IF client->check_on_init( ).
+    IF client->check_on_init( ) IS NOT INITIAL.
       reset_form( ).
     ENDIF.
     TRY.
@@ -73,7 +77,15 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
             reset_form( ).
           WHEN `PICK`.
             lt_arg = client->get( )-t_event_arg.
-            original = z2ui5_cl_ifm=>get_interface( lt_arg[ 1 ] ).
+            FIELD-SYMBOLS <temp6> LIKE LINE OF lt_arg.
+            DATA temp7 LIKE sy-tabix.
+            temp7 = sy-tabix.
+            READ TABLE lt_arg INDEX 1 ASSIGNING <temp6>.
+            sy-tabix = temp7.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            original = z2ui5_cl_ifm=>get_interface( <temp6> ).
             form = original.
             days = |{ form-retention_days }|.
             editing = abap_true.
@@ -89,7 +101,11 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
           WHEN `CONFIRM`.
             IF confirming = abap_true.
               check_current( ).
-              IF z2ui5_cl_ifm=>search( VALUE #( interface = original-name max_rows = 1 ) ) IS NOT INITIAL.
+              DATA temp8 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+              CLEAR temp8.
+              temp8-interface = original-name.
+              temp8-max_rows = 1.
+              IF z2ui5_cl_ifm=>search( temp8 ) IS NOT INITIAL.
                 RAISE EXCEPTION TYPE z2ui5_cx_ifm_error EXPORTING val = `This interface still has messages`.
               ENDIF.
               z2ui5_cl_ifm_db=>interface_delete( original-name ).
@@ -98,17 +114,20 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
               reset_form( ).
             ENDIF.
         ENDCASE.
-      CATCH cx_root INTO DATA(lx).
+        DATA lx TYPE REF TO cx_root.
+      CATCH cx_root INTO lx.
         confirming = abap_false.
         notice = lx->get_text( ).
     ENDTRY.
     entries = z2ui5_cl_ifm=>get_interfaces( ).
-    DATA(view) = z2ui5_cl_ui5_view_builder=>factory(
+    DATA view TYPE REF TO z2ui5_cl_ui5_view_builder.
+    view = z2ui5_cl_ui5_view_builder=>factory(
         )->ele( n = `View` ns = `mvc`
             )->a( n = `xmlns` v = `sap.m`
             )->a( n = `xmlns:mvc` v = `sap.ui.core.mvc`
             )->a( n = `height` v = `100%` ).
-    DATA(page) = view->ele( `Page`
+    DATA page TYPE REF TO z2ui5_cl_ui5_view_builder.
+    page = view->ele( `Page`
         )->a( n = `title` v = `Interface configuration`
         )->a( n = `class` v = `sapUiContentPadding`
         )->a( n = `showNavButton` b = client->check_app_prev_stack( )
@@ -119,10 +138,12 @@ CLASS z2ui5_cl_ifm_app_cfg IMPLEMENTATION.
       page->tag( `Button` )->a( n = `text` v = `Cancel` )->a( n = `press` v = client->_event( `CANCEL` ) ).
     ELSE.
       page->tag( `Label` )->a( n = `text` v = `Interface` ).
+      DATA temp1 TYPE xsdboolean.
+      temp1 = boolc( editing = abap_false ).
       page->tag( `Input`
           )->a( n = `maxLength` v = `30`
           )->a( n = `value` v = client->_bind( form-name )
-          )->a( n = `editable` b = xsdbool( editing = abap_false ) ).
+          )->a( n = `editable` b = temp1 ).
       page->tag( `Label` )->a( n = `text` v = `Direction (IN or OUT)` ).
       page->tag( `Input`
           )->a( n = `maxLength` v = `3`

@@ -96,20 +96,28 @@ CLASS ltd_handler IMPLEMENTATION.
         message->set_partner( `ACME GmbH` ).
 
       WHEN cs_mode-fail.
+        DATA temp1 TYPE REF TO z2ui5_cx_ifm_error.
+        CREATE OBJECT temp1 TYPE z2ui5_cx_ifm_error EXPORTING VAL = `Customer 4711 does not exist`.
         RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
           EXPORTING
             val      = `Order could not be posted`
-            previous = NEW z2ui5_cx_ifm_error( `Customer 4711 does not exist` ).
+            previous = temp1.
 
       WHEN cs_mode-repeat.
+        DATA temp2 TYPE REF TO z2ui5_cx_ifm_error.
+        DATA temp4 TYPE REF TO z2ui5_cx_ifm_error.
+        CREATE OBJECT temp4 TYPE z2ui5_cx_ifm_error EXPORTING VAL = `Order could not be posted`.
+        CREATE OBJECT temp2 TYPE z2ui5_cx_ifm_error EXPORTING val = `Customer 4711 does not exist` previous = temp4.
         RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
           EXPORTING
             val      = `Order could not be posted`
-            previous = NEW z2ui5_cx_ifm_error( val      = `Customer 4711 does not exist`
-                                               previous = NEW z2ui5_cx_ifm_error( `Order could not be posted` ) ).
+            previous = temp2.
 
       WHEN cs_mode-write_fail.
-        z2ui5_cl_ifm_db=>interface_save( VALUE #( name = c_written ) ).
+        DATA temp3 TYPE z2ui5_cl_ifm_db=>ty_s_interface.
+        CLEAR temp3.
+        temp3-name = c_written.
+        z2ui5_cl_ifm_db=>interface_save( temp3 ).
         message->add_key( name  = `WRITTEN`
                           value = `X` ).
         RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
@@ -158,22 +166,36 @@ ENDCLASS.
 CLASS lth_double IMPLEMENTATION.
 
   METHOD register.
-    DATA(lv_class) = |LTD_HANDLER_{ interface }|.
-    result = NEW #( mode ).
+    DATA lv_class TYPE string.
+    lv_class = |LTD_HANDLER_{ interface }|.
+    CREATE OBJECT result EXPORTING MODE = mode.
     DELETE z2ui5_cl_ifm=>gt_double WHERE class = lv_class.
-    INSERT VALUE #( class   = lv_class
-                    handler = result ) INTO TABLE z2ui5_cl_ifm=>gt_double.
-    z2ui5_cl_ifm=>register( VALUE #( name      = interface
-                                     direction = z2ui5_if_ifm_types=>cs_direction-in
-                                     handler   = lv_class ) ).
+    DATA temp4 TYPE z2ui5_cl_ifm=>ty_s_double.
+    CLEAR temp4.
+    temp4-class = lv_class.
+    temp4-handler = result.
+    INSERT temp4 INTO TABLE z2ui5_cl_ifm=>gt_double.
+    DATA temp5 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp5.
+    temp5-name = interface.
+    temp5-direction = z2ui5_if_ifm_types=>cs_direction-in.
+    temp5-handler = lv_class.
+    z2ui5_cl_ifm=>register( temp5 ).
   ENDMETHOD.
 
   METHOD clear.
     DATA lt_range TYPE z2ui5_cl_ifm_db=>ty_r_id.
 
-    LOOP AT z2ui5_cl_ifm_db=>message_ids_before( interface = interface
-                                                 timestamp = '99991231235959' ) INTO DATA(lv_id).
-      INSERT VALUE #( sign = `I` option = `EQ` low = lv_id ) INTO TABLE lt_range.
+    DATA temp6 TYPE z2ui5_cl_ifm_db=>ty_t_id.
+    temp6 = z2ui5_cl_ifm_db=>message_ids_before( interface = interface timestamp = '99991231235959' ).
+    DATA lv_id LIKE LINE OF temp6.
+    LOOP AT temp6 INTO lv_id.
+      DATA temp7 LIKE LINE OF lt_range.
+      CLEAR temp7.
+      temp7-sign = `I`.
+      temp7-option = `EQ`.
+      temp7-low = lv_id.
+      INSERT temp7 INTO TABLE lt_range.
     ENDLOOP.
     z2ui5_cl_ifm_db=>message_delete( lt_range ).
     z2ui5_cl_ifm_db=>interface_delete( interface ).
@@ -219,29 +241,41 @@ CLASS ltcl_registry IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD register_and_read.
-    z2ui5_cl_ifm=>register( VALUE #( name           = `test_registry`
-                                     direction      = z2ui5_if_ifm_types=>cs_direction-out
-                                     responsible    = `CLERK`
-                                     retention_days = 30
-                                     auth_group     = `SD`
-                                     description    = `Invoices to Example AG` ) ).
+    DATA temp8 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp8.
+    temp8-name = `test_registry`.
+    temp8-direction = z2ui5_if_ifm_types=>cs_direction-out.
+    temp8-responsible = `CLERK`.
+    temp8-retention_days = 30.
+    temp8-auth_group = `SD`.
+    temp8-description = `Invoices to Example AG`.
+    z2ui5_cl_ifm=>register( temp8 ).
 
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_s_interface( name           = c_interface
-                                                                                        direction      = `OUT`
-                                                                                        responsible    = `CLERK`
-                                                                                        retention_days = 30
-                                                                                        auth_group     = `SD`
-                                                                                        description    = `Invoices to Example AG` )
+    DATA temp9 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp9.
+    temp9-name = c_interface.
+    temp9-direction = `OUT`.
+    temp9-responsible = `CLERK`.
+    temp9-retention_days = 30.
+    temp9-auth_group = `SD`.
+    temp9-description = `Invoices to Example AG`.
+    cl_abap_unit_assert=>assert_equals( exp = temp9
                                         act = z2ui5_cl_ifm=>get_interface( `Test_Registry` ) ).
   ENDMETHOD.
 
   METHOD register_changes.
-    z2ui5_cl_ifm=>register( VALUE #( name        = c_interface
-                                     direction   = `IN`
-                                     description = `First` ) ).
-    z2ui5_cl_ifm=>register( VALUE #( name        = c_interface
-                                     direction   = `IN`
-                                     description = `Second` ) ).
+    DATA temp10 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp10.
+    temp10-name = c_interface.
+    temp10-direction = `IN`.
+    temp10-description = `First`.
+    z2ui5_cl_ifm=>register( temp10 ).
+    DATA temp11 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp11.
+    temp11-name = c_interface.
+    temp11-direction = `IN`.
+    temp11-description = `Second`.
+    z2ui5_cl_ifm=>register( temp11 ).
 
     cl_abap_unit_assert=>assert_equals( exp = `Second`
                                         act = z2ui5_cl_ifm=>get_interface( c_interface )-description ).
@@ -249,7 +283,10 @@ CLASS ltcl_registry IMPLEMENTATION.
 
   METHOD register_without_name.
     TRY.
-        z2ui5_cl_ifm=>register( VALUE #( direction = `IN` ) ).
+        DATA temp12 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+        CLEAR temp12.
+        temp12-direction = `IN`.
+        z2ui5_cl_ifm=>register( temp12 ).
         cl_abap_unit_assert=>fail( `an interface needs a name` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
@@ -257,11 +294,15 @@ CLASS ltcl_registry IMPLEMENTATION.
 
   METHOD register_name_too_long.
     " 31 characters - the field NAME has 30
-    DATA(lv_name) = `TEST_REGISTRY_NAME_TOO_LONG_31C`.
+    DATA lv_name TYPE string.
+    lv_name = `TEST_REGISTRY_NAME_TOO_LONG_31C`.
 
     TRY.
-        z2ui5_cl_ifm=>register( VALUE #( name      = lv_name
-                                         direction = `IN` ) ).
+        DATA temp13 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+        CLEAR temp13.
+        temp13-name = lv_name.
+        temp13-direction = `IN`.
+        z2ui5_cl_ifm=>register( temp13 ).
         cl_abap_unit_assert=>fail( `a name longer than 30 characters is refused` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
@@ -270,8 +311,11 @@ CLASS ltcl_registry IMPLEMENTATION.
 
   METHOD register_wrong_direction.
     TRY.
-        z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                         direction = `SIDEWAYS` ) ).
+        DATA temp14 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+        CLEAR temp14.
+        temp14-name = c_interface.
+        temp14-direction = `SIDEWAYS`.
+        z2ui5_cl_ifm=>register( temp14 ).
         cl_abap_unit_assert=>fail( `the direction is IN or OUT` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
@@ -279,9 +323,12 @@ CLASS ltcl_registry IMPLEMENTATION.
 
   METHOD register_handler_unknown.
     TRY.
-        z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                         direction = `IN`
-                                         handler   = `ZCL_ACME_DOES_NOT_EXIST` ) ).
+        DATA temp15 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+        CLEAR temp15.
+        temp15-name = c_interface.
+        temp15-direction = `IN`.
+        temp15-handler = `ZCL_ACME_DOES_NOT_EXIST`.
+        z2ui5_cl_ifm=>register( temp15 ).
         cl_abap_unit_assert=>fail( `a handler class that does not exist is refused` ).
       CATCH z2ui5_cx_ifm_error ##NO_HANDLER.
     ENDTRY.
@@ -290,11 +337,15 @@ CLASS ltcl_registry IMPLEMENTATION.
 
   METHOD register_handler_wrong.
     TRY.
-        z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                         direction = `IN`
-                                         handler   = `Z2UI5_CL_IFM_DB` ) ).
+        DATA temp16 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+        CLEAR temp16.
+        temp16-name = c_interface.
+        temp16-direction = `IN`.
+        temp16-handler = `Z2UI5_CL_IFM_DB`.
+        z2ui5_cl_ifm=>register( temp16 ).
         cl_abap_unit_assert=>fail( `a class that is no handler is refused` ).
-      CATCH z2ui5_cx_ifm_error INTO DATA(lx).
+        DATA lx TYPE REF TO z2ui5_cx_ifm_error.
+      CATCH z2ui5_cx_ifm_error INTO lx.
         cl_abap_unit_assert=>assert_char_cp( exp = `*Z2UI5_CL_IFM_DB*Z2UI5_IF_IFM_HANDLER*`
                                              act = lx->get_text( ) ).
     ENDTRY.
@@ -309,12 +360,21 @@ CLASS ltcl_registry IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_interfaces.
-    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                     direction = `IN` ) ).
+    DATA temp17 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp17.
+    temp17-name = c_interface.
+    temp17-direction = `IN`.
+    z2ui5_cl_ifm=>register( temp17 ).
 
-    DATA(lt_interface) = z2ui5_cl_ifm=>get_interfaces( ).
+    DATA lt_interface TYPE z2ui5_if_ifm_types=>ty_t_interface.
+    lt_interface = z2ui5_cl_ifm=>get_interfaces( ).
 
-    cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lt_interface[ name = c_interface ] ) ) ).
+    DATA temp1 TYPE xsdboolean.
+    DATA temp2 LIKE sy-subrc.
+    READ TABLE lt_interface WITH KEY name = c_interface TRANSPORTING NO FIELDS.
+    temp2 = sy-subrc.
+    temp1 = boolc( temp2 = 0 ).
+    cl_abap_unit_assert=>assert_true( temp1 ).
   ENDMETHOD.
 
 ENDCLASS.
@@ -362,10 +422,12 @@ CLASS ltcl_process IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD processed.
-    DATA(lo_handler) = lth_double=>register( interface = c_interface
+    DATA lo_handler TYPE REF TO ltd_handler.
+    lo_handler = lth_double=>register( interface = c_interface
                                              mode      = ltd_handler=>cs_mode-ok ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{"order":"4500000001"}`
                                          key       = `4500000001` ).
 
@@ -377,7 +439,8 @@ CLASS ltcl_process IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( lo_handler->history ) ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_equals( exp = `IN`
@@ -387,36 +450,72 @@ CLASS ltcl_process IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( ls_row-error ).
     cl_abap_unit_assert=>assert_not_initial( ls_row-timestamp ).
 
-    DATA(lt_key) = z2ui5_cl_ifm_db=>key_read( lv_id ).
+    DATA lt_key TYPE z2ui5_cl_ifm_db=>ty_t_key.
+    lt_key = z2ui5_cl_ifm_db=>key_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( lt_key ) ).
+    FIELD-SYMBOLS <temp18> LIKE LINE OF lt_key.
+    DATA temp19 LIKE sy-tabix.
+    temp19 = sy-tabix.
+    READ TABLE lt_key WITH KEY name = `KEY` ASSIGNING <temp18>.
+    sy-tabix = temp19.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `4500000001`
-                                        act = lt_key[ name = `KEY` ]-value ).
+                                        act = <temp18>-value ).
+    FIELD-SYMBOLS <temp20> LIKE LINE OF lt_key.
+    DATA temp21 LIKE sy-tabix.
+    temp21 = sy-tabix.
+    READ TABLE lt_key WITH KEY name = `SUPPLIER` ASSIGNING <temp20>.
+    sy-tabix = temp21.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Example AG`
-                                        act = lt_key[ name = `SUPPLIER` ]-value ).
+                                        act = <temp20>-value ).
 
     cl_abap_unit_assert=>assert_equals( exp = `{"order":"4500000001"}`
                                         act = z2ui5_cl_ifm_db=>content_read( id      = lv_id
                                                                              version = 1 )-payload ).
 
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( lt_history ) ).
+    FIELD-SYMBOLS <temp22> LIKE LINE OF lt_history.
+    DATA temp23 LIKE sy-tabix.
+    temp23 = sy-tabix.
+    READ TABLE lt_history INDEX 1 ASSIGNING <temp22>.
+    sy-tabix = temp23.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `RECEIVED`
-                                        act = lt_history[ 1 ]-action ).
+                                        act = <temp22>-action ).
+    FIELD-SYMBOLS <temp24> LIKE LINE OF lt_history.
+    DATA temp25 LIKE sy-tabix.
+    temp25 = sy-tabix.
+    READ TABLE lt_history INDEX 2 ASSIGNING <temp24>.
+    sy-tabix = temp25.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
-                                        act = lt_history[ 2 ]-action ).
+                                        act = <temp24>-action ).
   ENDMETHOD.
 
   METHOD failed_with_text.
     lth_double=>register( interface = c_interface
                           mode      = ltd_handler=>cs_mode-fail ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{}`
                                          partner   = `ACME GmbH` ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_equals( exp = `Order could not be posted; Customer 4711 does not exist`
@@ -425,18 +524,36 @@ CLASS ltcl_process IMPLEMENTATION.
                                         act = ls_row-partner ).
     cl_abap_unit_assert=>assert_initial( ls_row-error_field ).
 
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    FIELD-SYMBOLS <temp26> LIKE LINE OF lt_history.
+    DATA temp27 LIKE sy-tabix.
+    temp27 = sy-tabix.
+    READ TABLE lt_history INDEX 2 ASSIGNING <temp26>.
+    sy-tabix = temp27.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
-                                        act = lt_history[ 2 ]-action ).
+                                        act = <temp26>-action ).
+    FIELD-SYMBOLS <temp28> LIKE LINE OF lt_history.
+    DATA temp29 LIKE sy-tabix.
+    temp29 = sy-tabix.
+    READ TABLE lt_history INDEX 2 ASSIGNING <temp28>.
+    sy-tabix = temp29.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = ls_row-error
-                                        act = lt_history[ 2 ]-text ).
+                                        act = <temp28>-text ).
   ENDMETHOD.
 
   METHOD failed_rolls_back.
     lth_double=>register( interface = c_interface
                           mode      = ltd_handler=>cs_mode-write_fail ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{}` ).
 
     " what the handler wrote is gone ...
@@ -456,7 +573,8 @@ CLASS ltcl_process IMPLEMENTATION.
     lth_double=>register( interface = c_interface
                           mode      = ltd_handler=>cs_mode-repeat ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{}` ).
 
     " the text of the chain each once, though not one after the other
@@ -468,10 +586,12 @@ CLASS ltcl_process IMPLEMENTATION.
     lth_double=>register( interface = c_interface
                           mode      = ltd_handler=>cs_mode-field ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{}` ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `Customer 4711 does not exist`
                                         act = ls_row-error ).
     cl_abap_unit_assert=>assert_equals( exp = `CUSTOMER`
@@ -479,14 +599,19 @@ CLASS ltcl_process IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD failed_handler_not_created.
-    z2ui5_cl_ifm_db=>interface_save( VALUE #( name          = c_interface
-                                              direction     = `IN`
-                                              handler_class = `ZCL_ACME_GONE` ) ).
+    DATA temp30 TYPE z2ui5_cl_ifm_db=>ty_s_interface.
+    CLEAR temp30.
+    temp30-name = c_interface.
+    temp30-direction = `IN`.
+    temp30-handler_class = `ZCL_ACME_GONE`.
+    z2ui5_cl_ifm_db=>interface_save( temp30 ).
 
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `{}` ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_char_cp( exp = `The handler class ZCL_ACME_GONE cannot be created*`
@@ -503,8 +628,11 @@ CLASS ltcl_process IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD interface_without_handler.
-    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                     direction = `OUT` ) ).
+    DATA temp31 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp31.
+    temp31-name = c_interface.
+    temp31-direction = `OUT`.
+    z2ui5_cl_ifm=>register( temp31 ).
     TRY.
         z2ui5_cl_ifm=>process( interface = c_interface
                                payload   = `{}` ).
@@ -541,8 +669,11 @@ CLASS ltcl_log IMPLEMENTATION.
 
   METHOD setup.
     lth_double=>clear( c_interface ).
-    z2ui5_cl_ifm=>register( VALUE #( name      = c_interface
-                                     direction = z2ui5_if_ifm_types=>cs_direction-out ) ).
+    DATA temp32 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp32.
+    temp32-name = c_interface.
+    temp32-direction = z2ui5_if_ifm_types=>cs_direction-out.
+    z2ui5_cl_ifm=>register( temp32 ).
     z2ui5_cl_ifm_sys=>db_commit( ).
   ENDMETHOD.
 
@@ -551,12 +682,14 @@ CLASS ltcl_log IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD processed.
-    DATA(lv_id) = z2ui5_cl_ifm=>log( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>log( interface = c_interface
                                      payload   = `<invoice/>`
                                      key       = `90000001`
                                      partner   = `Example AG` ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_equals( exp = `OUT`
@@ -566,35 +699,65 @@ CLASS ltcl_log IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `<invoice/>`
                                         act = z2ui5_cl_ifm_db=>content_read( id      = lv_id
                                                                              version = 1 )-payload ).
-    DATA(lt_key) = z2ui5_cl_ifm_db=>key_read( lv_id ).
+    DATA lt_key TYPE z2ui5_cl_ifm_db=>ty_t_key.
+    lt_key = z2ui5_cl_ifm_db=>key_read( lv_id ).
+    FIELD-SYMBOLS <temp33> LIKE LINE OF lt_key.
+    DATA temp34 LIKE sy-tabix.
+    temp34 = sy-tabix.
+    READ TABLE lt_key INDEX 1 ASSIGNING <temp33>.
+    sy-tabix = temp34.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `90000001`
-                                        act = lt_key[ 1 ]-value ).
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+                                        act = <temp33>-value ).
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    FIELD-SYMBOLS <temp35> LIKE LINE OF lt_history.
+    DATA temp36 LIKE sy-tabix.
+    temp36 = sy-tabix.
+    READ TABLE lt_history INDEX 1 ASSIGNING <temp35>.
+    sy-tabix = temp36.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `LOGGED`
-                                        act = lt_history[ 1 ]-action ).
+                                        act = <temp35>-action ).
   ENDMETHOD.
 
   METHOD failed.
-    DATA(lv_id) = z2ui5_cl_ifm=>log( interface   = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>log( interface   = c_interface
                                      payload     = `<invoice/>`
                                      status      = z2ui5_if_ifm_types=>cs_status-failed
                                      error       = `Recipient Example AG is not reachable`
                                      error_field = `RECIPIENT` ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_equals( exp = `Recipient Example AG is not reachable`
                                         act = ls_row-error ).
     cl_abap_unit_assert=>assert_equals( exp = `RECIPIENT`
                                         act = ls_row-error_field ).
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    FIELD-SYMBOLS <temp37> LIKE LINE OF lt_history.
+    DATA temp38 LIKE sy-tabix.
+    temp38 = sy-tabix.
+    READ TABLE lt_history INDEX 1 ASSIGNING <temp37>.
+    sy-tabix = temp38.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = ls_row-error
-                                        act = lt_history[ 1 ]-text ).
+                                        act = <temp37>-text ).
   ENDMETHOD.
 
   METHOD without_commit.
-    DATA(lv_id) = z2ui5_cl_ifm=>log( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>log( interface = c_interface
                                      payload   = `<invoice/>` ).
 
     " the caller's rollback takes the message with it
@@ -668,12 +831,14 @@ CLASS ltcl_restart IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD restart_processed.
-    DATA(lv_id) = failed_message( ).
+    DATA lv_id TYPE string.
+    lv_id = failed_message( ).
     mo_handler->mode = ltd_handler=>cs_mode-ok.
 
     z2ui5_cl_ifm=>restart( lv_id ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `PROCESSED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_initial( ls_row-error ).
@@ -682,9 +847,25 @@ CLASS ltcl_restart IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = mo_handler->calls ).
 
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
-    DATA(lt_action) = VALUE string_table( FOR ls_history IN lt_history ( CONV #( ls_history-action ) ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `RECEIVED` ) ( `FAILED` ) ( `RESTARTED` ) ( `PROCESSED` ) )
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA temp39 TYPE string_table.
+    CLEAR temp39.
+    DATA ls_history LIKE LINE OF lt_history.
+    LOOP AT lt_history INTO ls_history.
+      DATA temp5 LIKE LINE OF temp39.
+      temp5 = ls_history-action.
+      INSERT temp5 INTO TABLE temp39.
+    ENDLOOP.
+    DATA lt_action LIKE temp39.
+    lt_action = temp39.
+    DATA temp41 TYPE string_table.
+    CLEAR temp41.
+    INSERT `RECEIVED` INTO TABLE temp41.
+    INSERT `FAILED` INTO TABLE temp41.
+    INSERT `RESTARTED` INTO TABLE temp41.
+    INSERT `PROCESSED` INTO TABLE temp41.
+    cl_abap_unit_assert=>assert_equals( exp = temp41
                                         act = lt_action ).
     " the handler sees the history up to the restart
     cl_abap_unit_assert=>assert_equals( exp = 3
@@ -692,14 +873,16 @@ CLASS ltcl_restart IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD restart_twice_raises.
-    DATA(lv_id) = failed_message( ).
+    DATA lv_id TYPE string.
+    lv_id = failed_message( ).
     mo_handler->mode = ltd_handler=>cs_mode-ok.
     z2ui5_cl_ifm=>restart( lv_id ).
 
     TRY.
         z2ui5_cl_ifm=>restart( lv_id ).
         cl_abap_unit_assert=>fail( `a processed message is not restarted` ).
-      CATCH z2ui5_cx_ifm_error INTO DATA(lx).
+        DATA lx TYPE REF TO z2ui5_cx_ifm_error.
+      CATCH z2ui5_cx_ifm_error INTO lx.
         cl_abap_unit_assert=>assert_char_cp( exp = `*PROCESSED*`
                                              act = lx->get_text( ) ).
     ENDTRY.
@@ -710,12 +893,14 @@ CLASS ltcl_restart IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD restart_fails_again.
-    DATA(lv_id) = failed_message( ).
+    DATA lv_id TYPE string.
+    lv_id = failed_message( ).
     mo_handler->mode = ltd_handler=>cs_mode-field.
 
     z2ui5_cl_ifm=>restart( lv_id ).
 
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_row-status ).
     cl_abap_unit_assert=>assert_equals( exp = `Customer 4711 does not exist`
@@ -735,34 +920,111 @@ CLASS ltcl_restart IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD restart_many.
-    DATA(lv_id_1) = failed_message( ).
-    DATA(lv_id_2) = failed_message( ).
+    DATA lv_id_1 TYPE string.
+    lv_id_1 = failed_message( ).
+    DATA lv_id_2 TYPE string.
+    lv_id_2 = failed_message( ).
     mo_handler->mode = ltd_handler=>cs_mode-ok.
     z2ui5_cl_ifm=>restart( lv_id_2 ).
-    DATA(lv_id_3) = failed_message( ).
+    DATA lv_id_3 TYPE string.
+    lv_id_3 = failed_message( ).
 
-    DATA(lt_result) = z2ui5_cl_ifm=>restart_many( VALUE #( ( lv_id_1 ) ( lv_id_2 ) ( lv_id_3 ) ( `00000000000000000000000000NOWHERE` ) ) ).
+    DATA temp43 TYPE string_table.
+    CLEAR temp43.
+    INSERT lv_id_1 INTO TABLE temp43.
+    INSERT lv_id_2 INTO TABLE temp43.
+    INSERT lv_id_3 INTO TABLE temp43.
+    INSERT `00000000000000000000000000NOWHERE` INTO TABLE temp43.
+    DATA lt_result TYPE z2ui5_if_ifm_types=>ty_t_restart.
+    lt_result = z2ui5_cl_ifm=>restart_many( temp43 ).
 
     cl_abap_unit_assert=>assert_equals( exp = 4
                                         act = lines( lt_result ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_s_restart( id        = lv_id_1
-                                                                                      processed = abap_true
-                                                                                      status    = `PROCESSED` )
-                                        act = lt_result[ 1 ] ).
+    DATA temp45 TYPE z2ui5_if_ifm_types=>ty_s_restart.
+    CLEAR temp45.
+    temp45-id = lv_id_1.
+    temp45-processed = abap_true.
+    temp45-status = `PROCESSED`.
+    FIELD-SYMBOLS <temp6> LIKE LINE OF lt_result.
+    DATA temp7 LIKE sy-tabix.
+    temp7 = sy-tabix.
+    READ TABLE lt_result INDEX 1 ASSIGNING <temp6>.
+    sy-tabix = temp7.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = temp45
+                                        act = <temp6> ).
     " processed already: not restarted, and said why
+    FIELD-SYMBOLS <temp46> LIKE LINE OF lt_result.
+    DATA temp47 LIKE sy-tabix.
+    temp47 = sy-tabix.
+    READ TABLE lt_result INDEX 2 ASSIGNING <temp46>.
+    sy-tabix = temp47.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = lv_id_2
-                                        act = lt_result[ 2 ]-id ).
+                                        act = <temp46>-id ).
+    FIELD-SYMBOLS <temp48> LIKE LINE OF lt_result.
+    DATA temp49 LIKE sy-tabix.
+    temp49 = sy-tabix.
+    READ TABLE lt_result INDEX 2 ASSIGNING <temp48>.
+    sy-tabix = temp49.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = abap_true
-                                        act = lt_result[ 2 ]-processed ).
+                                        act = <temp48>-processed ).
+    FIELD-SYMBOLS <temp50> LIKE LINE OF lt_result.
+    DATA temp51 LIKE sy-tabix.
+    temp51 = sy-tabix.
+    READ TABLE lt_result INDEX 2 ASSIGNING <temp50>.
+    sy-tabix = temp51.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_char_cp( exp = `*only a failed message*`
-                                         act = lt_result[ 2 ]-error ).
+                                         act = <temp50>-error ).
+    FIELD-SYMBOLS <temp52> LIKE LINE OF lt_result.
+    DATA temp53 LIKE sy-tabix.
+    temp53 = sy-tabix.
+    READ TABLE lt_result INDEX 3 ASSIGNING <temp52>.
+    sy-tabix = temp53.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = abap_true
-                                        act = lt_result[ 3 ]-processed ).
+                                        act = <temp52>-processed ).
+    FIELD-SYMBOLS <temp54> LIKE LINE OF lt_result.
+    DATA temp55 LIKE sy-tabix.
+    temp55 = sy-tabix.
+    READ TABLE lt_result INDEX 4 ASSIGNING <temp54>.
+    sy-tabix = temp55.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = abap_false
-                                        act = lt_result[ 4 ]-processed ).
-    cl_abap_unit_assert=>assert_initial( lt_result[ 4 ]-status ).
+                                        act = <temp54>-processed ).
+    FIELD-SYMBOLS <temp56> LIKE LINE OF lt_result.
+    DATA temp57 LIKE sy-tabix.
+    temp57 = sy-tabix.
+    READ TABLE lt_result INDEX 4 ASSIGNING <temp56>.
+    sy-tabix = temp57.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_initial( <temp56>-status ).
+    FIELD-SYMBOLS <temp58> LIKE LINE OF lt_result.
+    DATA temp59 LIKE sy-tabix.
+    temp59 = sy-tabix.
+    READ TABLE lt_result INDEX 4 ASSIGNING <temp58>.
+    sy-tabix = temp59.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_char_cp( exp = `*not stored here*`
-                                         act = lt_result[ 4 ]-error ).
+                                         act = <temp58>-error ).
   ENDMETHOD.
 
 ENDCLASS.
@@ -801,39 +1063,85 @@ CLASS ltcl_change IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD new_version.
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `bad` ).
 
-    DATA(lv_version) = z2ui5_cl_ifm=>change_payload( message_id = lv_id
+    DATA lv_version TYPE i.
+    lv_version = z2ui5_cl_ifm=>change_payload( message_id = lv_id
                                                      payload    = `good` ).
 
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lv_version ).
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( lv_id ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = ls_row-version ).
     " still failed: a change does not process
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_row-status ).
 
-    DATA(lt_content) = z2ui5_cl_ifm_db=>content_read_all( lv_id ).
+    DATA lt_content TYPE z2ui5_cl_ifm_db=>ty_t_content.
+    lt_content = z2ui5_cl_ifm_db=>content_read_all( lv_id ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( lt_content ) ).
+    FIELD-SYMBOLS <temp60> LIKE LINE OF lt_content.
+    DATA temp61 LIKE sy-tabix.
+    temp61 = sy-tabix.
+    READ TABLE lt_content INDEX 1 ASSIGNING <temp60>.
+    sy-tabix = temp61.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `bad`
-                                        act = lt_content[ 1 ]-payload ).
+                                        act = <temp60>-payload ).
+    FIELD-SYMBOLS <temp62> LIKE LINE OF lt_content.
+    DATA temp63 LIKE sy-tabix.
+    temp63 = sy-tabix.
+    READ TABLE lt_content INDEX 2 ASSIGNING <temp62>.
+    sy-tabix = temp63.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `good`
-                                        act = lt_content[ 2 ]-payload ).
-    cl_abap_unit_assert=>assert_not_initial( lt_content[ 2 ]-timestamp ).
+                                        act = <temp62>-payload ).
+    FIELD-SYMBOLS <temp64> LIKE LINE OF lt_content.
+    DATA temp65 LIKE sy-tabix.
+    temp65 = sy-tabix.
+    READ TABLE lt_content INDEX 2 ASSIGNING <temp64>.
+    sy-tabix = temp65.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_not_initial( <temp64>-timestamp ).
 
-    DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+    lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    FIELD-SYMBOLS <temp66> LIKE LINE OF lt_history.
+    DATA temp67 LIKE sy-tabix.
+    temp67 = sy-tabix.
+    READ TABLE lt_history INDEX lines( lt_history ) ASSIGNING <temp66>.
+    sy-tabix = temp67.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `CHANGED`
-                                        act = lt_history[ lines( lt_history ) ]-action ).
+                                        act = <temp66>-action ).
+    FIELD-SYMBOLS <temp68> LIKE LINE OF lt_history.
+    DATA temp69 LIKE sy-tabix.
+    temp69 = sy-tabix.
+    READ TABLE lt_history INDEX lines( lt_history ) ASSIGNING <temp68>.
+    sy-tabix = temp69.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Version 2`
-                                        act = lt_history[ lines( lt_history ) ]-text ).
+                                        act = <temp68>-text ).
   ENDMETHOD.
 
   METHOD restart_takes_new.
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `bad` ).
     z2ui5_cl_ifm=>change_payload( message_id = lv_id
                                   payload    = `good` ).
@@ -847,7 +1155,8 @@ CLASS ltcl_change IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD processed_not_changed.
-    DATA(lv_id) = z2ui5_cl_ifm=>process( interface = c_interface
+    DATA lv_id TYPE string.
+    lv_id = z2ui5_cl_ifm=>process( interface = c_interface
                                          payload   = `good` ).
     TRY.
         z2ui5_cl_ifm=>change_payload( message_id = lv_id
@@ -917,25 +1226,36 @@ CLASS ltcl_search IMPLEMENTATION.
   METHOD setup.
     lth_double=>clear( c_interface ).
     lth_double=>clear( c_other ).
-    z2ui5_cl_ifm=>register( VALUE #( name = c_interface direction = `OUT` ) ).
-    z2ui5_cl_ifm=>register( VALUE #( name = c_other direction = `OUT` ) ).
+    DATA temp70 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp70.
+    temp70-name = c_interface.
+    temp70-direction = `OUT`.
+    z2ui5_cl_ifm=>register( temp70 ).
+    DATA temp71 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp71.
+    temp71-name = c_other.
+    temp71-direction = `OUT`.
+    z2ui5_cl_ifm=>register( temp71 ).
 
-    mt_id = VALUE #( ( message( status    = `PROCESSED`
-                                timestamp = '20261201100000'
-                                key_name  = `ORDER`
-                                key_value = `4500000001` ) )
-                     ( message( status    = `FAILED`
-                                timestamp = '20261202100000'
-                                key_name  = `ORDER`
-                                key_value = `4500000002` ) )
-                     ( message( status    = `FAILED`
-                                timestamp = '20261203100000'
-                                key_name  = `SUPPLIER`
-                                key_value = `4711` ) )
-                     ( message( status    = `RECEIVED`
-                                timestamp = '20261204100000'
-                                key_name  = `ORDER`
-                                key_value = `4600000001` ) ) ).
+    DATA temp72 TYPE string_table.
+    CLEAR temp72.
+    INSERT message( status = `PROCESSED`
+timestamp = '20261201100000'
+key_name = `ORDER`
+key_value = `4500000001` ) INTO TABLE temp72.
+    INSERT message( status = `FAILED`
+timestamp = '20261202100000'
+key_name = `ORDER`
+key_value = `4500000002` ) INTO TABLE temp72.
+    INSERT message( status = `FAILED`
+timestamp = '20261203100000'
+key_name = `SUPPLIER`
+key_value = `4711` ) INTO TABLE temp72.
+    INSERT message( status = `RECEIVED`
+timestamp = '20261204100000'
+key_name = `ORDER`
+key_value = `4600000001` ) INTO TABLE temp72.
+    mt_id = temp72.
     z2ui5_cl_ifm=>log( interface = c_other
                        payload   = `{}`
                        status    = `FAILED` ).
@@ -952,139 +1272,495 @@ CLASS ltcl_search IMPLEMENTATION.
                                 payload   = |\{"{ key_name }":"{ key_value }"\}|
                                 status    = status
                                 partner   = `ACME GmbH` ).
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( result ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( result ).
     ls_row-timestamp = timestamp.
     z2ui5_cl_ifm_db=>message_update( ls_row ).
+    DATA temp74 TYPE z2ui5_cl_ifm_db=>ty_t_key.
+    CLEAR temp74.
+    DATA temp75 LIKE LINE OF temp74.
+    temp75-name = key_name.
+    temp75-value = key_value.
+    INSERT temp75 INTO TABLE temp74.
     z2ui5_cl_ifm_db=>key_save( id    = result
-                               t_key = VALUE #( ( name = key_name value = key_value ) ) ).
+                               t_key = temp74 ).
   ENDMETHOD.
 
   METHOD ids.
-    LOOP AT messages REFERENCE INTO DATA(lr_message).
+    DATA temp76 LIKE LINE OF messages.
+    DATA lr_message LIKE REF TO temp76.
+    LOOP AT messages REFERENCE INTO lr_message.
       INSERT lr_message->id INTO TABLE result.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD by_interface_newest_first.
-    DATA(lt_message) = z2ui5_cl_ifm=>search( VALUE #( interface = `test_search` ) ).
+    DATA temp77 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp77.
+    temp77-interface = `test_search`.
+    DATA lt_message TYPE z2ui5_if_ifm_types=>ty_t_message.
+    lt_message = z2ui5_cl_ifm=>search( temp77 ).
 
-    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
+    DATA temp78 TYPE string_table.
+    CLEAR temp78.
+    FIELD-SYMBOLS <temp8> LIKE LINE OF mt_id.
+    DATA temp9 LIKE sy-tabix.
+    temp9 = sy-tabix.
+    READ TABLE mt_id INDEX 4 ASSIGNING <temp8>.
+    sy-tabix = temp9.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp8> INTO TABLE temp78.
+    FIELD-SYMBOLS <temp10> LIKE LINE OF mt_id.
+    DATA temp11 LIKE sy-tabix.
+    temp11 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp10>.
+    sy-tabix = temp11.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp10> INTO TABLE temp78.
+    FIELD-SYMBOLS <temp12> LIKE LINE OF mt_id.
+    DATA temp13 LIKE sy-tabix.
+    temp13 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp12>.
+    sy-tabix = temp13.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp12> INTO TABLE temp78.
+    FIELD-SYMBOLS <temp14> LIKE LINE OF mt_id.
+    DATA temp15 LIKE sy-tabix.
+    temp15 = sy-tabix.
+    READ TABLE mt_id INDEX 1 ASSIGNING <temp14>.
+    sy-tabix = temp15.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp14> INTO TABLE temp78.
+    cl_abap_unit_assert=>assert_equals( exp = temp78
                                         act = ids( lt_message ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_s_message( id        = mt_id[ 3 ]
-                                                                                      interface = c_interface
-                                                                                      direction = `OUT`
-                                                                                      status    = `FAILED`
-                                                                                      partner   = `ACME GmbH`
-                                                                                      timestamp = '20261203100000'
-                                                                                      source    = `STORED` )
-                                        act = lt_message[ 2 ] ).
+    DATA temp80 TYPE z2ui5_if_ifm_types=>ty_s_message.
+    CLEAR temp80.
+    FIELD-SYMBOLS <temp16> LIKE LINE OF mt_id.
+    DATA temp17 LIKE sy-tabix.
+    temp17 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp16>.
+    sy-tabix = temp17.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp80-id = <temp16>.
+    temp80-interface = c_interface.
+    temp80-direction = `OUT`.
+    temp80-status = `FAILED`.
+    temp80-partner = `ACME GmbH`.
+    temp80-timestamp = '20261203100000'.
+    temp80-source = `STORED`.
+    FIELD-SYMBOLS <temp18> LIKE LINE OF lt_message.
+    DATA temp19 LIKE sy-tabix.
+    temp19 = sy-tabix.
+    READ TABLE lt_message INDEX 2 ASSIGNING <temp18>.
+    sy-tabix = temp19.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = temp80
+                                        act = <temp18> ).
   ENDMETHOD.
 
   METHOD by_status.
-    DATA(lt_message) = z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                      status    = `failed` ) ).
+    DATA temp81 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp81.
+    temp81-interface = c_interface.
+    temp81-status = `failed`.
+    DATA lt_message TYPE z2ui5_if_ifm_types=>ty_t_message.
+    lt_message = z2ui5_cl_ifm=>search( temp81 ).
 
-    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) )
+    DATA temp82 TYPE string_table.
+    CLEAR temp82.
+    FIELD-SYMBOLS <temp20> LIKE LINE OF mt_id.
+    DATA temp21 LIKE sy-tabix.
+    temp21 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp20>.
+    sy-tabix = temp21.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp20> INTO TABLE temp82.
+    FIELD-SYMBOLS <temp22> LIKE LINE OF mt_id.
+    DATA temp23 LIKE sy-tabix.
+    temp23 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp22>.
+    sy-tabix = temp23.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp22> INTO TABLE temp82.
+    cl_abap_unit_assert=>assert_equals( exp = temp82
                                         act = ids( lt_message ) ).
   ENDMETHOD.
 
   METHOD by_time.
+    DATA temp84 TYPE string_table.
+    CLEAR temp84.
+    FIELD-SYMBOLS <temp24> LIKE LINE OF mt_id.
+    DATA temp25 LIKE sy-tabix.
+    temp25 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp24>.
+    sy-tabix = temp25.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp24> INTO TABLE temp84.
+    FIELD-SYMBOLS <temp26> LIKE LINE OF mt_id.
+    DATA temp27 LIKE sy-tabix.
+    temp27 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp26>.
+    sy-tabix = temp27.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp26> INTO TABLE temp84.
+    DATA temp28 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp28.
+    temp28-interface = c_interface.
+    temp28-from = '20261202000000'.
+    temp28-to = '20261203235959'.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 3 ] ) ( mt_id[ 2 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  from      = '20261202000000'
-                                                  to        = '20261203235959' ) ) ) ).
+        exp = temp84
+        act = ids( z2ui5_cl_ifm=>search( temp28 ) ) ).
+    DATA temp86 TYPE string_table.
+    CLEAR temp86.
+    FIELD-SYMBOLS <temp29> LIKE LINE OF mt_id.
+    DATA temp30 LIKE sy-tabix.
+    temp30 = sy-tabix.
+    READ TABLE mt_id INDEX 4 ASSIGNING <temp29>.
+    sy-tabix = temp30.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp29> INTO TABLE temp86.
+    FIELD-SYMBOLS <temp31> LIKE LINE OF mt_id.
+    DATA temp32 LIKE sy-tabix.
+    temp32 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp31>.
+    sy-tabix = temp32.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp31> INTO TABLE temp86.
+    DATA temp33 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp33.
+    temp33-interface = c_interface.
+    temp33-from = '20261203000000'.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  from      = '20261203000000' ) ) ) ).
+        exp = temp86
+        act = ids( z2ui5_cl_ifm=>search( temp33 ) ) ).
+    DATA temp88 TYPE string_table.
+    CLEAR temp88.
+    FIELD-SYMBOLS <temp34> LIKE LINE OF mt_id.
+    DATA temp35 LIKE sy-tabix.
+    temp35 = sy-tabix.
+    READ TABLE mt_id INDEX 1 ASSIGNING <temp34>.
+    sy-tabix = temp35.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp34> INTO TABLE temp88.
+    DATA temp36 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp36.
+    temp36-interface = c_interface.
+    temp36-to = '20261201235959'.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 1 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  to        = '20261201235959' ) ) ) ).
+        exp = temp88
+        act = ids( z2ui5_cl_ifm=>search( temp36 ) ) ).
   ENDMETHOD.
 
   METHOD by_key.
+    DATA temp90 TYPE string_table.
+    CLEAR temp90.
+    FIELD-SYMBOLS <temp37> LIKE LINE OF mt_id.
+    DATA temp38 LIKE sy-tabix.
+    temp38 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp37>.
+    sy-tabix = temp38.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp37> INTO TABLE temp90.
+    DATA temp39 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp39.
+    temp39-key_name = `order`.
+    temp39-key_value = `4500000002`.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 2 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( key_name  = `order`
-                                                  key_value = `4500000002` ) ) ) ).
+        exp = temp90
+        act = ids( z2ui5_cl_ifm=>search( temp39 ) ) ).
+    DATA temp92 TYPE string_table.
+    CLEAR temp92.
+    FIELD-SYMBOLS <temp40> LIKE LINE OF mt_id.
+    DATA temp41 LIKE sy-tabix.
+    temp41 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp40>.
+    sy-tabix = temp41.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp40> INTO TABLE temp92.
+    FIELD-SYMBOLS <temp42> LIKE LINE OF mt_id.
+    DATA temp43 LIKE sy-tabix.
+    temp43 = sy-tabix.
+    READ TABLE mt_id INDEX 1 ASSIGNING <temp42>.
+    sy-tabix = temp43.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp42> INTO TABLE temp92.
+    DATA temp44 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp44.
+    temp44-interface = c_interface.
+    temp44-key_value = `45*`.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  key_value = `45*` ) ) ) ).
+        exp = temp92
+        act = ids( z2ui5_cl_ifm=>search( temp44 ) ) ).
+    DATA temp94 TYPE string_table.
+    CLEAR temp94.
+    FIELD-SYMBOLS <temp45> LIKE LINE OF mt_id.
+    DATA temp46 LIKE sy-tabix.
+    temp46 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp45>.
+    sy-tabix = temp46.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp45> INTO TABLE temp94.
+    DATA temp47 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp47.
+    temp47-interface = c_interface.
+    temp47-key_value = `4711`.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 3 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  key_value = `4711` ) ) ) ).
-    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                                        key_value = `NOWHERE` ) ) ).
+        exp = temp94
+        act = ids( z2ui5_cl_ifm=>search( temp47 ) ) ).
+    DATA temp96 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp96.
+    temp96-interface = c_interface.
+    temp96-key_value = `NOWHERE`.
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( temp96 ) ).
   ENDMETHOD.
 
   METHOD paging.
+    DATA temp97 TYPE string_table.
+    CLEAR temp97.
+    FIELD-SYMBOLS <temp48> LIKE LINE OF mt_id.
+    DATA temp49 LIKE sy-tabix.
+    temp49 = sy-tabix.
+    READ TABLE mt_id INDEX 4 ASSIGNING <temp48>.
+    sy-tabix = temp49.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp48> INTO TABLE temp97.
+    FIELD-SYMBOLS <temp50> LIKE LINE OF mt_id.
+    DATA temp51 LIKE sy-tabix.
+    temp51 = sy-tabix.
+    READ TABLE mt_id INDEX 3 ASSIGNING <temp50>.
+    sy-tabix = temp51.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp50> INTO TABLE temp97.
+    DATA temp52 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp52.
+    temp52-interface = c_interface.
+    temp52-max_rows = 2.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 4 ] ) ( mt_id[ 3 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  max_rows  = 2 ) ) ) ).
+        exp = temp97
+        act = ids( z2ui5_cl_ifm=>search( temp52 ) ) ).
+    DATA temp99 TYPE string_table.
+    CLEAR temp99.
+    FIELD-SYMBOLS <temp53> LIKE LINE OF mt_id.
+    DATA temp54 LIKE sy-tabix.
+    temp54 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp53>.
+    sy-tabix = temp54.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp53> INTO TABLE temp99.
+    FIELD-SYMBOLS <temp55> LIKE LINE OF mt_id.
+    DATA temp56 LIKE sy-tabix.
+    temp56 = sy-tabix.
+    READ TABLE mt_id INDEX 1 ASSIGNING <temp55>.
+    sy-tabix = temp56.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp55> INTO TABLE temp99.
+    DATA temp57 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp57.
+    temp57-interface = c_interface.
+    temp57-max_rows = 2.
+    temp57-offset = 2.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( mt_id[ 2 ] ) ( mt_id[ 1 ] ) )
-        act = ids( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                  max_rows  = 2
-                                                  offset    = 2 ) ) ) ).
-    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface
-                                                                        max_rows  = 2
-                                                                        offset    = 4 ) ) ).
+        exp = temp99
+        act = ids( z2ui5_cl_ifm=>search( temp57 ) ) ).
+    DATA temp101 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp101.
+    temp101-interface = c_interface.
+    temp101-max_rows = 2.
+    temp101-offset = 4.
+    cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm=>search( temp101 ) ).
   ENDMETHOD.
 
   METHOD count_per_status.
-    DATA(lt_expected) = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 1 )
-                                                              ( status = `PROCESSED` count = 1 )
-                                                              ( status = `FAILED`    count = 2 ) ).
+    DATA temp102 TYPE z2ui5_if_ifm_types=>ty_t_count.
+    CLEAR temp102.
+    DATA temp103 LIKE LINE OF temp102.
+    temp103-status = `RECEIVED`.
+    temp103-count = 1.
+    INSERT temp103 INTO TABLE temp102.
+    temp103-status = `PROCESSED`.
+    temp103-count = 1.
+    INSERT temp103 INTO TABLE temp102.
+    temp103-status = `FAILED`.
+    temp103-count = 2.
+    INSERT temp103 INTO TABLE temp102.
+    DATA lt_expected LIKE temp102.
+    lt_expected = temp102.
 
+    DATA temp104 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp104.
+    temp104-interface = c_interface.
     cl_abap_unit_assert=>assert_equals( exp = lt_expected
-                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface ) ) ).
+                                        act = z2ui5_cl_ifm=>count( temp104 ) ).
     " the status of the filter is what the numbers choose - it does not count
+    DATA temp105 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp105.
+    temp105-interface = c_interface.
+    temp105-status = `FAILED`.
+    temp105-max_rows = 1.
     cl_abap_unit_assert=>assert_equals( exp = lt_expected
-                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface
-                                                                            status    = `FAILED`
-                                                                            max_rows  = 1 ) ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 0 )
-                                                                                    ( status = `PROCESSED` count = 1 )
-                                                                                    ( status = `FAILED`    count = 1 ) )
-                                        act = z2ui5_cl_ifm=>count( VALUE #( interface = c_interface
-                                                                            key_value = `45*` ) ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_count( ( status = `RECEIVED`  count = 0 )
-                                                                                    ( status = `PROCESSED` count = 0 )
-                                                                                    ( status = `FAILED`    count = 0 ) )
-                                        act = z2ui5_cl_ifm=>count( VALUE #( key_value = `NOWHERE` ) ) ).
+                                        act = z2ui5_cl_ifm=>count( temp105 ) ).
+    DATA temp106 TYPE z2ui5_if_ifm_types=>ty_t_count.
+    CLEAR temp106.
+    DATA temp107 LIKE LINE OF temp106.
+    temp107-status = `RECEIVED`.
+    temp107-count = 0.
+    INSERT temp107 INTO TABLE temp106.
+    temp107-status = `PROCESSED`.
+    temp107-count = 1.
+    INSERT temp107 INTO TABLE temp106.
+    temp107-status = `FAILED`.
+    temp107-count = 1.
+    INSERT temp107 INTO TABLE temp106.
+    DATA temp58 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp58.
+    temp58-interface = c_interface.
+    temp58-key_value = `45*`.
+    cl_abap_unit_assert=>assert_equals( exp = temp106
+                                        act = z2ui5_cl_ifm=>count( temp58 ) ).
+    DATA temp108 TYPE z2ui5_if_ifm_types=>ty_t_count.
+    CLEAR temp108.
+    DATA temp109 LIKE LINE OF temp108.
+    temp109-status = `RECEIVED`.
+    temp109-count = 0.
+    INSERT temp109 INTO TABLE temp108.
+    temp109-status = `PROCESSED`.
+    temp109-count = 0.
+    INSERT temp109 INTO TABLE temp108.
+    temp109-status = `FAILED`.
+    temp109-count = 0.
+    INSERT temp109 INTO TABLE temp108.
+    DATA temp59 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp59.
+    temp59-key_value = `NOWHERE`.
+    cl_abap_unit_assert=>assert_equals( exp = temp108
+                                        act = z2ui5_cl_ifm=>count( temp59 ) ).
   ENDMETHOD.
 
   METHOD read_with_everything.
-    DATA(lv_id) = mt_id[ 2 ].
+    DATA lv_id LIKE LINE OF mt_id.
+    FIELD-SYMBOLS <temp60> LIKE LINE OF mt_id.
+    DATA temp61 LIKE sy-tabix.
+    temp61 = sy-tabix.
+    READ TABLE mt_id INDEX 2 ASSIGNING <temp60>.
+    sy-tabix = temp61.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_id = <temp60>.
     z2ui5_cl_ifm=>change_payload( message_id = lv_id
                                   payload    = `{"ORDER":"4500000003"}` ).
 
-    DATA(ls_detail) = z2ui5_cl_ifm=>read( lv_id ).
+    DATA ls_detail TYPE z2ui5_if_ifm_types=>ty_s_detail.
+    ls_detail = z2ui5_cl_ifm=>read( lv_id ).
 
     cl_abap_unit_assert=>assert_equals( exp = lv_id
                                         act = ls_detail-message-id ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = ls_detail-message-status ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_if_ifm_types=>ty_t_key( ( name = `ORDER` value = `4500000002` ) )
+    DATA temp110 TYPE z2ui5_if_ifm_types=>ty_t_key.
+    CLEAR temp110.
+    DATA temp111 LIKE LINE OF temp110.
+    temp111-name = `ORDER`.
+    temp111-value = `4500000002`.
+    INSERT temp111 INTO TABLE temp110.
+    cl_abap_unit_assert=>assert_equals( exp = temp110
                                         act = ls_detail-t_key ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( ls_detail-t_content ) ).
+    FIELD-SYMBOLS <temp112> LIKE LINE OF ls_detail-t_content.
+    DATA temp113 LIKE sy-tabix.
+    temp113 = sy-tabix.
+    READ TABLE ls_detail-t_content INDEX 1 ASSIGNING <temp112>.
+    sy-tabix = temp113.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `{"ORDER":"4500000002"}`
-                                        act = ls_detail-t_content[ 1 ]-payload ).
+                                        act = <temp112>-payload ).
+    FIELD-SYMBOLS <temp114> LIKE LINE OF ls_detail-t_content.
+    DATA temp115 LIKE sy-tabix.
+    temp115 = sy-tabix.
+    READ TABLE ls_detail-t_content INDEX 2 ASSIGNING <temp114>.
+    sy-tabix = temp115.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = 2
-                                        act = ls_detail-t_content[ 2 ]-version ).
-    cl_abap_unit_assert=>assert_not_initial( ls_detail-t_content[ 2 ]-user ).
+                                        act = <temp114>-version ).
+    FIELD-SYMBOLS <temp116> LIKE LINE OF ls_detail-t_content.
+    DATA temp117 LIKE sy-tabix.
+    temp117 = sy-tabix.
+    READ TABLE ls_detail-t_content INDEX 2 ASSIGNING <temp116>.
+    sy-tabix = temp117.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_not_initial( <temp116>-user ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( ls_detail-t_history ) ).
+    FIELD-SYMBOLS <temp118> LIKE LINE OF ls_detail-t_history.
+    DATA temp119 LIKE sy-tabix.
+    temp119 = sy-tabix.
+    READ TABLE ls_detail-t_history INDEX 1 ASSIGNING <temp118>.
+    sy-tabix = temp119.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `LOGGED`
-                                        act = ls_detail-t_history[ 1 ]-action ).
+                                        act = <temp118>-action ).
+    FIELD-SYMBOLS <temp120> LIKE LINE OF ls_detail-t_history.
+    DATA temp121 LIKE sy-tabix.
+    temp121 = sy-tabix.
+    READ TABLE ls_detail-t_history INDEX 2 ASSIGNING <temp120>.
+    sy-tabix = temp121.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `CHANGED`
-                                        act = ls_detail-t_history[ 2 ]-action ).
+                                        act = <temp120>-action ).
   ENDMETHOD.
 
   METHOD read_unknown.
@@ -1132,17 +1808,28 @@ CLASS ltcl_delete IMPLEMENTATION.
   METHOD setup.
     lth_double=>clear( c_interface ).
     lth_double=>clear( c_other ).
-    z2ui5_cl_ifm=>register( VALUE #( name = c_interface direction = `IN` ) ).
-    z2ui5_cl_ifm=>register( VALUE #( name = c_other direction = `IN` ) ).
+    DATA temp122 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp122.
+    temp122-name = c_interface.
+    temp122-direction = `IN`.
+    z2ui5_cl_ifm=>register( temp122 ).
+    DATA temp123 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp123.
+    temp123-name = c_other.
+    temp123-direction = `IN`.
+    z2ui5_cl_ifm=>register( temp123 ).
 
-    mt_id = VALUE #( ( message( interface = c_interface
-                                timestamp = '20261101100000' ) )
-                     ( message( interface = c_interface
-                                timestamp = '20261102100000' ) )
-                     ( message( interface = c_interface
-                                timestamp = '20261103100000' ) )
-                     ( message( interface = c_interface
-                                timestamp = '20261210100000' ) ) ).
+    DATA temp124 TYPE string_table.
+    CLEAR temp124.
+    INSERT message( interface = c_interface
+timestamp = '20261101100000' ) INTO TABLE temp124.
+    INSERT message( interface = c_interface
+timestamp = '20261102100000' ) INTO TABLE temp124.
+    INSERT message( interface = c_interface
+timestamp = '20261103100000' ) INTO TABLE temp124.
+    INSERT message( interface = c_interface
+timestamp = '20261210100000' ) INTO TABLE temp124.
+    mt_id = temp124.
     mv_other = message( interface = c_other
                         timestamp = '20261101100000' ).
     z2ui5_cl_ifm_sys=>db_commit( ).
@@ -1157,47 +1844,73 @@ CLASS ltcl_delete IMPLEMENTATION.
     result = z2ui5_cl_ifm=>log( interface = interface
                                 payload   = `{}`
                                 key       = `4500000001` ).
-    DATA(ls_row) = z2ui5_cl_ifm_db=>message_read( result ).
+    DATA ls_row TYPE z2ui5_cl_ifm_db=>ty_s_message.
+    ls_row = z2ui5_cl_ifm_db=>message_read( result ).
     ls_row-timestamp = timestamp.
     z2ui5_cl_ifm_db=>message_update( ls_row ).
   ENDMETHOD.
 
   METHOD deletes_older.
-    DATA(lv_count) = z2ui5_cl_ifm=>delete_before( interface = `test_delete`
+    DATA lv_count TYPE i.
+    lv_count = z2ui5_cl_ifm=>delete_before( interface = `test_delete`
                                                   timestamp = '20261201000000' ).
 
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = lv_count ).
-    LOOP AT mt_id INTO DATA(lv_id) TO 3.
+    DATA lv_id LIKE LINE OF mt_id.
+    LOOP AT mt_id INTO lv_id TO 3.
       cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>message_read( lv_id ) ).
       cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>key_read( lv_id ) ).
       cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>content_read_all( lv_id ) ).
       cl_abap_unit_assert=>assert_initial( z2ui5_cl_ifm_db=>history_read( lv_id ) ).
     ENDLOOP.
     " the newer one and the one of another interface stay, with what belongs to them
-    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>message_read( mt_id[ 4 ] ) ).
-    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>key_read( mt_id[ 4 ] ) ).
+    FIELD-SYMBOLS <temp126> LIKE LINE OF mt_id.
+    DATA temp127 LIKE sy-tabix.
+    temp127 = sy-tabix.
+    READ TABLE mt_id INDEX 4 ASSIGNING <temp126>.
+    sy-tabix = temp127.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>message_read( <temp126> ) ).
+    FIELD-SYMBOLS <temp128> LIKE LINE OF mt_id.
+    DATA temp129 LIKE sy-tabix.
+    temp129 = sy-tabix.
+    READ TABLE mt_id INDEX 4 ASSIGNING <temp128>.
+    sy-tabix = temp129.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>key_read( <temp128> ) ).
     cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>message_read( mv_other ) ).
     cl_abap_unit_assert=>assert_not_initial( z2ui5_cl_ifm_db=>history_read( mv_other ) ).
   ENDMETHOD.
 
   METHOD deletes_in_packages.
-    DATA(lv_count) = z2ui5_cl_ifm=>delete_before( interface    = c_interface
+    DATA lv_count TYPE i.
+    lv_count = z2ui5_cl_ifm=>delete_before( interface    = c_interface
                                                   timestamp    = '20261201000000'
                                                   package_size = 2 ).
 
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = lv_count ).
+    DATA temp130 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp130.
+    temp130-interface = c_interface.
     cl_abap_unit_assert=>assert_equals( exp = 1
-                                        act = lines( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface ) ) ) ).
+                                        act = lines( z2ui5_cl_ifm=>search( temp130 ) ) ).
   ENDMETHOD.
 
   METHOD deletes_nothing.
     cl_abap_unit_assert=>assert_equals( exp = 0
                                         act = z2ui5_cl_ifm=>delete_before( interface = c_interface
                                                                            timestamp = '20261101000000' ) ).
+    DATA temp131 TYPE z2ui5_if_ifm_types=>ty_s_filter.
+    CLEAR temp131.
+    temp131-interface = c_interface.
     cl_abap_unit_assert=>assert_equals( exp = 4
-                                        act = lines( z2ui5_cl_ifm=>search( VALUE #( interface = c_interface ) ) ) ).
+                                        act = lines( z2ui5_cl_ifm=>search( temp131 ) ) ).
   ENDMETHOD.
 
 ENDCLASS.

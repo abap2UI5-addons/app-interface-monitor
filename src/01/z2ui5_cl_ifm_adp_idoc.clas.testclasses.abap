@@ -7,7 +7,7 @@ ENDCLASS.
 CLASS ltcl_idoc IMPLEMENTATION.
   METHOD states.
     DATA lo_adapter TYPE REF TO z2ui5_if_ifm_adapter.
-    lo_adapter = NEW z2ui5_cl_ifm_adp_idoc( ).
+    CREATE OBJECT lo_adapter TYPE z2ui5_cl_ifm_adp_idoc.
     cl_abap_unit_assert=>assert_equals( act = lo_adapter->name( ) exp = `IDOC` ).
     cl_abap_unit_assert=>assert_equals( act = z2ui5_cl_ifm_adp_idoc=>status( `51` ) exp = `FAILED` ).
     cl_abap_unit_assert=>assert_equals( act = z2ui5_cl_ifm_adp_idoc=>status( `53` ) exp = `PROCESSED` ).
@@ -15,7 +15,8 @@ CLASS ltcl_idoc IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD invalid_id.
-    DATA(lo_adapter) = NEW z2ui5_cl_ifm_adp_idoc( ).
+    DATA lo_adapter TYPE REF TO z2ui5_cl_ifm_adp_idoc.
+    CREATE OBJECT lo_adapter TYPE z2ui5_cl_ifm_adp_idoc.
     TRY.
         lo_adapter->z2ui5_if_ifm_adapter~read( `IDOC:bad` ).
         cl_abap_unit_assert=>fail( ).
