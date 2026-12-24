@@ -17,7 +17,7 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       END OF cs_ui5_msg_type.
 
     " Environment-abstracted character/format constants. Callers must read
-    " these from z2ui5_cl_util instead of referencing cl_abap_char_utilities /
+    " these from this class instead of referencing cl_abap_char_utilities /
     " cl_abap_format directly, so the dependency on those SAP standard classes
     " lives in exactly one place (this class' class_constructor) and can be
     " ported once for non-ABAP runtimes (e.g. transpiled JS).
@@ -77,6 +77,35 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         v TYPE string,
       END OF ty_s_name_value.
     TYPES ty_t_name_value TYPE STANDARD TABLE OF ty_s_name_value WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_token,
+        key      TYPE string,
+        text     TYPE string,
+        visible  TYPE abap_bool,
+        selkz    TYPE abap_bool,
+        editable TYPE abap_bool,
+      END OF ty_s_token.
+    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_range,
+        sign   TYPE c LENGTH 1,
+        option TYPE c LENGTH 2,
+        low    TYPE string,
+        high   TYPE string,
+      END OF ty_s_range.
+    TYPES ty_t_range TYPE STANDARD TABLE OF ty_s_range WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_filter_multi,
+        name            TYPE string,
+        t_range         TYPE ty_t_range,
+        t_token         TYPE ty_t_token,
+        t_token_added   TYPE ty_t_token,
+        t_token_removed TYPE ty_t_token,
+      END OF ty_s_filter_multi.
+    TYPES ty_t_filter_multi TYPE STANDARD TABLE OF ty_s_filter_multi WITH EMPTY KEY.
 
     TYPES:
       BEGIN OF ty_s_msg,
@@ -147,11 +176,13 @@ CLASS z2ui5_cl_ifm_context DEFINITION
     "! Reads the messages out of any data (exception, BAPIRET, SYMSG, BAL, T100, tables of them) as one table.
     "! A plain text becomes one message with that text and no type. A
     "! filled structure always gives one row, also when it has no message
-    "! component - its text is then empty. A message with class and
+    "! component - its text is then empty. A table of structures without
+    "! any message component gives no row at all: its rows are data, not
+    "! messages, and none of them is read. A message with class and
     "! number but no text gets its text from the message class.
     "! @parameter val    | an exception, a message structure (BAPIRET2, SYMSG, ...), a table of them, a log object or a plain text
     "! @parameter val2   | fallback, read only when val gives no message - e.g. a default text
-    "! @parameter result | one row per message; empty for initial data, numbers, data references and object references that are not bound
+    "! @parameter result | one row per message; empty for initial data, numbers, data references, object references that are not bound and a table whose rows have no message component
     CLASS-METHODS msg_get_t
       IMPORTING
         !val          TYPE any
@@ -159,32 +190,74 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_msg.
 
-    " depth guards the mutual recursion between these two (an include whose
-    " expansion reaches itself would otherwise be an unbounded stack).
-    " Optional and last in the list, so every existing caller is unaffected
-    "! Components of an included structure, includes resolved recursively.
-    "! Raises when the type is no structure and when the includes nest
-    "! more than 16 levels deep.
-    "! @parameter type   | the description of the include: the type of a component whose as_include is abap_true
-    "! @parameter depth  | the include level reached so far - leave it at 0; more than 16 raises
-    "! @parameter result | the components of the include, its own includes replaced by their components with the RENAMING suffix added to the names
+    "! Is the data object behind the reference a STANDARD table - false for
+    "! a sorted or hashed table, for anything that is no table, and for a
+    "! reference RTTI cannot describe.
+    "! Never raises.
+    "! @parameter val    | the data reference; an unbound one answers abap_false
+    "! @parameter result | abap_true only for a standard table; abap_false in every other case
+    CLASS-METHODS rtti_check_table_standard
+      IMPORTING
+        val           TYPE REF TO data
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    " one component of a flat structure, with the one fact a JSON writer
+    " decides by: json_kind is B for a boolean (abap_bool and its DDIC
+    " twins, by type name - as ajson tells them apart), N for a number
+    " (every numeric kind but a wide one), P for a WIDE number - one that
+    " can carry more digits than a double keeps (rtti_check_wide_number) -
+    " which ajson writes as a number like N, and a writer whose reader
+    " parses into doubles quotes when its text needs the digits, S for a
+    " string (character, numeric text, string
+    " and binary - all of which |{ }| renders as ajson does), D for a date
+    " and T for a time (which ajson writes as ISO text, YYYY-MM-DD and
+    " HH:MM:SS, and empty when initial), U for a packed field TYPED
+    " timestamp and L for one typed timestampl (by type name as well -
+    " ajson writes both as an ISO instant in UTC, time_get_iso_by_stamp
+    " and time_get_iso_by_stampl), and empty for a kind no such writer
+    " should take on - utclong and an enumeration
+    TYPES:
+      BEGIN OF ty_s_flat_comp,
+        name      TYPE string,
+        json_kind TYPE c LENGTH 1,
+      END OF ty_s_flat_comp.
+    TYPES ty_t_flat_comp TYPE STANDARD TABLE OF ty_s_flat_comp WITH EMPTY KEY.
+
+    "! The components of the FLAT structure behind a data reference - the
+    "! structure itself, or the line of the table it points to -
+    "! each with its json_kind (see the type). The components of an include
+    "! are listed in its place, under the names the structure addresses
+    "! them by (a RENAMING WITH SUFFIX applied, an include of an include
+    "! resolved): the included view of the structure, which is what ajson
+    "! walks. A table of any kind is asked for its row type - standard,
+    "! sorted or hashed; the answer does not say which (see
+    "! rtti_check_table_standard). Empty when the reference points to
+    "! anything else (a scalar, a table of scalars), when any component - an
+    "! included one too - is no elementary one (a nested structure, a
+    "! table, a reference), or when a component has no json_kind - so a
+    "! caller that gets rows can write every cell of every row as a scalar,
+    "! and one that gets none takes the general road.
+    "! Never raises.
+    "! @parameter val    | a data reference to a structure or to a table of structures of any table kind; an unbound one gives an empty result
+    "! @parameter result | one row per component in the order of the structure: its name and its json_kind - B, N, P, S, D, T, U or L
+    CLASS-METHODS rtti_get_flat_components
+      IMPORTING
+        val           TYPE REF TO data
+      RETURNING
+        VALUE(result) TYPE ty_t_flat_comp.
+
+    "! Components of a structure with its includes resolved - the included
+    "! view of the structure (cl_abap_structdescr->get_included_view), which
+    "! is what rtti_get_flat_components and ajson read: every component
+    "! under the name the structure addresses it by, the RENAMING suffix of
+    "! an include added, an include of an include resolved.
+    "! Raises when the type is no structure.
+    "! @parameter type   | the description of a structure - of the include (the type of a component whose as_include is abap_true) or of the structure that has includes
+    "! @parameter result | one row per component, name and type; no row is an include (as_include and suffix are initial)
     CLASS-METHODS rtti_get_t_attri_by_include
       IMPORTING
         !type         TYPE REF TO cl_abap_datadescr
-        depth         TYPE i DEFAULT 0
-      RETURNING
-        VALUE(result) TYPE abap_component_tab.
-
-    "! Resolves the includes of a component table recursively, at most 16 levels deep.
-    "! Raises when the includes go deeper than 16 levels (a cyclic
-    "! include) and for an include whose type is no structure.
-    "! @parameter val    | the component table of a structure descriptor (get_components), its includes not yet resolved
-    "! @parameter depth  | the include level reached - leave it at 0, the recursion counts it up itself
-    "! @parameter result | the components with every include replaced by its own; the suffix of an include is added to their names
-    CLASS-METHODS expand_components
-      IMPORTING
-        val           TYPE abap_component_tab
-        depth         TYPE i DEFAULT 0
       RETURNING
         VALUE(result) TYPE abap_component_tab.
 
@@ -197,6 +270,23 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! Renders a filter as the WHERE clause of a dynamic SELECT.
+    "! Never raises: an entry without a range, without a name or with a
+    "! name of other characters than letters, digits, _ and / is left
+    "! out, and so is a range line with an unknown option. An empty
+    "! option counts as EQ, option and sign are read in any case. Quotes
+    "! in the values are doubled; an excluding line is written as its
+    "! negation and joined with AND.
+    "! @parameter val       | the filter; only name and t_range of an entry are read, the tokens are not
+    "! @parameter with_null | abap_true: an including row EQ with an empty value also selects NULL - ( A = '' OR A IS NULL ), for a column a join or a later added field left without value
+    "! @parameter result    | the conditions without the word WHERE, e.g. ( A = '1' OR A = '2' ) AND ( B LIKE 'X%' ESCAPE '#' ); empty when no entry has a range
+    CLASS-METHODS filter_get_sql_where
+      IMPORTING
+        val           TYPE ty_t_filter_multi
+        with_null     TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! Class name of an object reference.
     "! Never raises.
     "! @parameter val    | the object reference; an unbound one gives an empty name
@@ -206,6 +296,12 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         val           TYPE REF TO object
       RETURNING
         VALUE(result) TYPE string.
+
+    "! Raises z2ui5_cx_ifm_error with the given text
+    "! @parameter v | the text of the exception; default CX_SY_SUBRC
+    CLASS-METHODS x_raise
+      IMPORTING
+        v TYPE clike DEFAULT `CX_SY_SUBRC`.
 
     "! Removes leading and trailing blanks and tabs and converts to upper case
     "! @parameter val    | the text; blanks and tabs at both ends are removed, a line break stays
@@ -271,6 +367,38 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO cl_abap_typedescr.
+
+    "! True if a class of that name exists and can be loaded.
+    "! Never raises. The answer is cached per name, so a class created
+    "! after a negative answer stays abap_false in the same session.
+    "! @parameter val    | the name of the class, upper or lower case
+    "! @parameter result | abap_false for an unknown name and for the name of another type - an interface, a table, a structure, a data element
+    CLASS-METHODS rtti_check_class_exists
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! Creates an internal table with the line type of a data type given by name.
+    "! Does not raise for an unknown name: the reference is unbound then,
+    "! as for a name that is no data type.
+    "! @parameter val    | the name of a data type - a table, a structure, a data element - upper or lower case
+    "! @parameter result | a reference to the new, empty table; unbound for an unknown name and for the name of a class or an interface
+    CLASS-METHODS rtti_create_tab_by_name
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    "! Whether a type of that name exists - a DDIC object, a class, an
+    "! interface. Never raises.
+    "! @parameter val    | the name of the type, upper or lower case; initial answers abap_false
+    "! @parameter result | abap_false for an initial and for an unknown name
+    CLASS-METHODS rtti_check_type_exists
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
 
     "! Type kind of a data object (cl_abap_typedescr=>typekind_*)
     "! @parameter val    | any data object; only its type is looked at, a reference is not followed
@@ -367,6 +495,106 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         format        TYPE clike DEFAULT `YYYY-MM-DD`
       RETURNING
         VALUE(result) TYPE abap_bool.
+
+    TYPES:
+      BEGIN OF ty_s_idoc,
+        "! the IDoc number, 16 digits
+        docnum           TYPE string,
+        "! 03 passed to port, 12 dispatched, 51 application error,
+        "! 53 posted, 64 ready for the application, ...
+        status           TYPE string,
+        "! 1 outbound, 2 inbound
+        direction        TYPE string,
+        message_type     TYPE string,
+        basic_type       TYPE string,
+        extension        TYPE string,
+        sender_port      TYPE string,
+        "! partner type of the sender: LS, KU, LI, ...
+        sender_type      TYPE string,
+        sender_partner   TYPE string,
+        receiver_port    TYPE string,
+        receiver_type    TYPE string,
+        receiver_partner TYPE string,
+        created_date     TYPE d,
+        created_time     TYPE t,
+        changed_date     TYPE d,
+        changed_time     TYPE t,
+      END OF ty_s_idoc.
+    TYPES ty_t_idoc TYPE STANDARD TABLE OF ty_s_idoc WITH EMPTY KEY.
+
+    "! IDoc control records (table EDIDC, the list of WE02 / WE05), newest
+    "! first. The ranges select as select-options do: t_docnum takes a
+    "! number without its leading zeros, t_partner finds an IDoc by its
+    "! sender or its receiver partner number; date_from / date_to limit the
+    "! date the IDoc was created. max_rows 0 reads all. Read-only. Standard
+    "! ABAP only.
+    "! Raises on ABAP Cloud and when EDIDC cannot be read. A range row
+    "! without an option counts as EQ.
+    "! @parameter t_docnum       | select-option rows (sign, option, low, high) on the IDoc number; digits are padded to 16; empty selects all
+    "! @parameter t_status       | select-option rows on the status, two digits - 51, 53, 64, ...; empty selects all
+    "! @parameter t_direction    | select-option rows on the direction - 1 outbound, 2 inbound; empty selects all
+    "! @parameter t_message_type | select-option rows on the message type (EDIDC-MESTYP); empty selects all
+    "! @parameter t_basic_type   | select-option rows on the basic type (EDIDC-IDOCTP); empty selects all
+    "! @parameter t_partner      | select-option rows on the partner number - sender (SNDPRN) or receiver (RCVPRN); empty selects all
+    "! @parameter date_from      | the earliest creation date; initial: no lower limit
+    "! @parameter date_to        | the latest creation date; initial: no upper limit
+    "! @parameter max_rows       | at most this many rows, newest first; 0 reads all
+    "! @parameter result         | one row per IDoc; empty when nothing matches
+    CLASS-METHODS idoc_search
+      IMPORTING
+        t_docnum       TYPE ty_t_range OPTIONAL
+        t_status       TYPE ty_t_range OPTIONAL
+        t_direction    TYPE ty_t_range OPTIONAL
+        t_message_type TYPE ty_t_range OPTIONAL
+        t_basic_type   TYPE ty_t_range OPTIONAL
+        t_partner      TYPE ty_t_range OPTIONAL
+        date_from      TYPE d OPTIONAL
+        date_to        TYPE d OPTIONAL
+        max_rows       TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result)  TYPE ty_t_idoc.
+
+    TYPES:
+      BEGIN OF ty_s_idoc_status,
+        "! the number of the status record within its second
+        counter     TYPE string,
+        date        TYPE d,
+        time        TYPE t,
+        status      TYPE string,
+        "! the description of the status in the logon language (TEDS2)
+        status_text TYPE string,
+        "! the message of the status record with its variables filled in
+        text        TYPE string,
+        "! message type: S, I, W, E, A
+        msgtype     TYPE string,
+        msgid       TYPE string,
+        msgno       TYPE string,
+        user        TYPE string,
+        program     TYPE string,
+        "! the number of the segment the status is about
+        segment     TYPE string,
+        "! the field of that segment
+        field       TYPE string,
+      END OF ty_s_idoc_status.
+    TYPES ty_t_idoc_status TYPE STANDARD TABLE OF ty_s_idoc_status WITH EMPTY KEY.
+
+    "! The status records of an IDoc (table EDIDS), oldest first, each with
+    "! the description of its status (TEDS2) and its message as a text: the
+    "! T100 message of STAMID / STAMNO with STAPA1 to STAPA4, or for a
+    "! record without a message id the text STATXT with its `&amp;`
+    "! placeholders filled. docnum: with or without leading zeros. An IDoc
+    "! that does not exist gives an empty table. Read-only. Standard ABAP
+    "! only.
+    "! Raises on ABAP Cloud and when EDIDS cannot be read. A status
+    "! without a description in the logon language has an empty
+    "! status_text.
+    "! @parameter docnum | the IDoc number - digits are padded to 16 with leading zeros; initial gives an empty table
+    "! @parameter result | one row per status record, oldest first; empty for an IDoc without status records
+    CLASS-METHODS idoc_get_status
+      IMPORTING
+        docnum        TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_idoc_status.
 
     " ========== Lock Extensions ==========
 
@@ -812,6 +1040,25 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! AUTHORITY-CHECK of one field and the activity. activity initial
+    "! checks the field alone - for an object without ACTVT (S_ADMI_FCD,
+    "! S_TCODE), where naming ACTVT would always fail.
+    "! Never raises: an object or a field that does not exist answers
+    "! abap_false like a missing authorization.
+    "! @parameter object   | the authorization object, passed as given - not converted to upper case; cut at 10 characters
+    "! @parameter field    | the field of the object to check, passed as given; cut at 10 characters
+    "! @parameter value    | the value the user needs for the field; cut at 40 characters
+    "! @parameter activity | the value for ACTVT, two characters (default 03); initial leaves ACTVT out of the check
+    "! @parameter result   | abap_true when the check of the current user ends with sy-subrc 0; abap_false for every other outcome
+    CLASS-METHODS auth_check
+      IMPORTING
+        object        TYPE clike
+        field         TYPE clike
+        !value        TYPE clike
+        activity      TYPE clike DEFAULT '03'
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     "! The text of a message with its variables. langu: the language of
     "! the text on-premise (read from T100); on ABAP Cloud the text is the
     "! one of the logon language whatever langu says. A message that has
@@ -957,6 +1204,69 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO cx_root.
 
+    "! A UTC time stamp as an ISO 8601 instant, `YYYY-MM-DDTHH:MM:SSZ` -
+    "! `0000-00-00T00:00:00Z` for an initial one and for one that is no
+    "! valid point in time. Statement for statement what
+    "! ajson's lcl_abap_to_json=>format_timestamp (zabaputil_cl_util_ajs)
+    "! does, because a caller writes it into a document next to what ajson
+    "! wrote (abap2UI5's z2ui5_cl_ui5_srv_model=>json_row): the two must not differ in a
+    "! single character, whatever the platform makes of an odd value.
+    "! Never raises: the return code of the conversion is not checked.
+    "! @parameter val    | the UTC time stamp in whole seconds, YYYYMMDDhhmmss
+    "! @parameter result | always 20 characters, e.g. 2026-11-23T14:05:09Z
+    CLASS-METHODS time_get_iso_by_stamp
+      IMPORTING
+        val           TYPE timestamp
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The same for a long time stamp, with its fraction -
+    "! `YYYY-MM-DDTHH:MM:SS.fZ`, the trailing zeros of the fraction dropped
+    "! and a single 0 left of an empty one (format_timestampl of ajson).
+    "! Never raises: the return code of the conversion is not checked.
+    "! @parameter val    | the UTC time stamp with its seven decimals, e.g. of time_get_timestampl
+    "! @parameter result | e.g. 2026-11-23T14:05:09.1234567Z, 2026-11-23T14:05:09.0Z without a fraction, 0000-00-00T00:00:00.0Z for an initial one
+    CLASS-METHODS time_get_iso_by_stampl
+      IMPORTING
+        val           TYPE timestampl
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " val IN range - the semantics of a select-option (an empty range
+    " matches everything, E lines exclude), written out so it also runs where
+    " IN is not complete: the transpiled JavaScript runtime only knows I/EQ,
+    " E/EQ and I/CP. On an SAP system IN and SELECT ... WHERE IN do the same
+    "! True if a value matches a range table (like IN).
+    "! An empty option counts as EQ, a row with an unknown option matches
+    "! nothing; option and sign are read in any case. With excluding rows
+    "! only, every value they do not match is abap_true.
+    "! @parameter val    | the value to test
+    "! @parameter range  | a range table - rows with SIGN, OPTION, LOW and HIGH; a row without these components is skipped
+    "! @parameter result | abap_true for an empty range, and when an including row matches and no excluding one does
+    CLASS-METHODS range_check
+      IMPORTING
+        val           TYPE any
+        range         TYPE ANY TABLE
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! Hands an inbound IDoc to its application again
+    "! (APPLICATION_IDOC_POST_IMMEDIAT, as the reprocessing report for the
+    "! status 64 does) and returns the status the IDoc has afterwards. The
+    "! application commits its work itself. Standard ABAP only.
+    "! Not yet verified on a system.
+    "! Raises on ABAP Cloud, for an empty number, an IDoc that does not
+    "! exist, one that is not inbound (direction 2) and when the module
+    "! raises. An application that fails does not raise - it shows in the
+    "! status returned.
+    "! @parameter docnum | with or without leading zeros
+    "! @parameter result | the status of the IDoc after the call (EDIDC-STATUS), two digits - 53 posted, 51 application error, ...
+    CLASS-METHODS idoc_reprocess
+      IMPORTING
+        docnum        TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
   PROTECTED SECTION.
 
     " Whether an elementary type can carry more significant digits than the
@@ -971,6 +1281,19 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         val           TYPE REF TO cl_abap_datadescr
       RETURNING
         VALUE(result) TYPE abap_bool.
+
+    " the one call of cl_abap_typedescr=>describe_by_data_ref: the
+    " description of the data object behind a data reference, unbound for a
+    " reference that is not bound. REFERENCE_IS_INITIAL is a classic
+    " exception - a functional call ends in a runtime error no CATCH
+    " reaches - so the call is written with EXCEPTIONS, and written once:
+    " every method that describes a reference asks here and decides itself
+    " what an unbound answer means (an empty result, or its own exception)
+    CLASS-METHODS rtti_describe_by_data_ref
+      IMPORTING
+        val           TYPE REF TO data
+      RETURNING
+        VALUE(result) TYPE REF TO cl_abap_typedescr.
 
     CLASS-METHODS msg_get_internal
       IMPORTING
@@ -1187,6 +1510,15 @@ CLASS z2ui5_cl_ifm_context DEFINITION
 
   PRIVATE SECTION.
 
+    CLASS-METHODS range_line_check
+      IMPORTING
+        val           TYPE any
+        option        TYPE any
+        low           TYPE any
+        high          TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     " SAP language key : ISO 639-1 code of the common languages, read by
     " lang_sap_to_iso and lang_iso_to_sap before T002 is asked. The SAP key
     " is case-sensitive - lower-case keys are other languages (c Catalan,
@@ -1209,6 +1541,70 @@ CLASS z2ui5_cl_ifm_context DEFINITION
         decimals   TYPE i,
       END OF ty_s_fm_param.
     TYPES ty_t_fm_param TYPE STANDARD TABLE OF ty_s_fm_param WITH EMPTY KEY.
+
+    " the component `name` of a row as a trimmed text - initial for a
+    " component the row does not have
+    CLASS-METHODS row_get_text
+      IMPORTING
+        row           TYPE any
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " SELECT * of a table named at runtime with WHERE and ORDER BY - the
+    " rows in the table's own line type
+    CLASS-METHODS db_select_ordered
+      IMPORTING
+        tabname       TYPE clike
+        where         TYPE clike
+        order_by      TYPE clike
+        max_rows      TYPE i
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    " where AND column between the two dates (an initial date is no limit)
+    CLASS-METHODS filter_sql_add_dates
+      IMPORTING
+        where         TYPE clike
+        column        TYPE clike
+        date_from     TYPE d
+        date_to       TYPE d
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " a row of EDIDC
+    CLASS-METHODS idoc_map_row
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_idoc.
+
+    " a row of EDIDS, with the message text of idoc_status_text
+    CLASS-METHODS idoc_map_status
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_idoc_status.
+
+    " an IDoc number of digits only with its leading zeros (16 digits) -
+    " anything else (a pattern) as it is
+    CLASS-METHODS idoc_docnum_in
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " a status text with its placeholders filled: &1 to &4 by number, a
+    " plain & by its position
+    CLASS-METHODS idoc_status_text
+      IMPORTING
+        text          TYPE clike
+        v1            TYPE clike OPTIONAL
+        v2            TYPE clike OPTIONAL
+        v3            TYPE clike OPTIONAL
+        v4            TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
 
     " raises "<method>: not available on ABAP Cloud" there
     CLASS-METHODS x_raise_on_cloud
@@ -1241,6 +1637,14 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    " raises "<function> raised <exception>: <message>" for a sy-subrc
+    " of sys_fm_call that is not 0
+    CLASS-METHODS sys_fm_raise_subrc
+      IMPORTING
+        function    TYPE clike
+        subrc       TYPE i
+        t_exception TYPE abap_func_excpbind_tab.
+
     CLASS-METHODS sys_langu
       IMPORTING
         val           TYPE clike
@@ -1260,6 +1664,13 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       END OF ty_s_class_impl_intf.
     CLASS-DATA gt_class_impl_intf TYPE HASHED TABLE OF ty_s_class_impl_intf WITH UNIQUE KEY name intf.
 
+    " the json_kind of one elementary type (see ty_s_flat_comp)
+    CLASS-METHODS rtti_get_json_kind
+      IMPORTING
+        val           TYPE REF TO cl_abap_datadescr
+      RETURNING
+        VALUE(result) TYPE ty_s_flat_comp-json_kind.
+
     TYPES:
       BEGIN OF ty_s_attri_cache,
         absolute_name TYPE string,
@@ -1268,6 +1679,27 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       END OF ty_s_attri_cache.
 
     CLASS-DATA mt_attri_cache TYPE HASHED TABLE OF ty_s_attri_cache WITH UNIQUE KEY absolute_name.
+
+    " answers of rtti_check_class_exists, per roll area - the repository
+    " lookup behind it is not free and the same names are asked again and
+    " again by callers that probe for an optional class on every call.
+    " A class created at runtime after a negative answer is the one caller
+    " this cache can mislead, within one roll area only - same trade as
+    " gv_check_cloud below
+    TYPES:
+      BEGIN OF ty_s_class_exists,
+        name   TYPE string,
+        exists TYPE abap_bool,
+      END OF ty_s_class_exists.
+
+    CLASS-DATA gt_class_exists TYPE HASHED TABLE OF ty_s_class_exists WITH UNIQUE KEY name.
+
+    CLASS-METHODS filter_get_sql_cond_by_range
+      IMPORTING
+        fieldname     TYPE clike
+        range         TYPE ty_s_range
+      RETURNING
+        VALUE(result) TYPE string.
 
     CLASS-DATA gv_check_cloud TYPE abap_bool.
     " the user CX_ABAP_FOREIGN_LOCK named at the last failed enqueue (ABAP
@@ -1372,12 +1804,76 @@ CLASS z2ui5_cl_ifm_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_msg.
 
-    "! the rows of a table, the RAP shape decided on the first structured row
+    "! the rows of a table. Two things are properties of the row type and
+    "! decided on the first structured row: the RAP shape, and whether a row
+    "! can carry a message at all (msg_check_struct) - a table whose rows
+    "! cannot has no messages, and no row of it is mapped
     CLASS-METHODS msg_get_internal_tab
       IMPORTING
         it_tab        TYPE ANY TABLE
       RETURNING
         VALUE(result) TYPE ty_t_msg.
+
+    "! the component of ty_s_msg a component name is mapped to (ID for ID,
+    "! MSGID and ARBGB, V1 for MESSAGE_V1, MSGV1 and V1 ...) - empty for a
+    "! name that is no message component. The one list of these names:
+    "! msg_map sets by it, msg_check_struct asks it
+    CLASS-METHODS msg_map_target
+      IMPORTING
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! whether a structure of this type can carry a message: it has a
+    "! component msg_map maps (by name, and of a kind that is mapped - not a
+    "! table, a structure or a reference) or an ITEM that holds messages
+    "! (msg_get_internal). The RAP shape is asked by check_is_rap_struct
+    CLASS-METHODS msg_check_struct
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    " The option that selects the complement: EQ <-> NE, LT <-> GE, LE <-> GT,
+    " CP <-> NP, BT <-> NB. Any other option comes back as it is.
+    CLASS-METHODS filter_option_negate
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " A value as an Open SQL character literal for a dynamic WHERE: in
+    " single quotes, a quote inside doubled.
+    CLASS-METHODS filter_sql_quote
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " binds one parameter of a function module for a dynamic call, typed as
+    " the interface says: the kind from the parameter class, value moved
+    " into the type, ref the bound data object. A parameter the function
+    " does not have raises - with optional it is left out and ref unbound
+    CLASS-METHODS sys_fm_bind
+      IMPORTING
+        function    TYPE clike
+        t_interface TYPE ty_t_fm_param
+        name        TYPE clike
+        value       TYPE any OPTIONAL
+        optional    TYPE abap_bool DEFAULT abap_false
+      EXPORTING
+        ref         TYPE REF TO data
+      CHANGING
+        t_param     TYPE abap_func_parmbind_tab.
+
+    " binds every mandatory parameter of the interface that is not bound
+    " yet, typed and initial - a call without one of them is refused
+    CLASS-METHODS sys_fm_bind_missing
+      IMPORTING
+        function    TYPE clike
+        t_interface TYPE ty_t_fm_param
+      CHANGING
+        t_param     TYPE abap_func_parmbind_tab.
 
 ENDCLASS.
 
@@ -1462,6 +1958,40 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD rtti_check_class_exists.
+
+    " cached per name - see gt_class_exists at the declaration
+    DATA lv_name TYPE string.
+    lv_name = to_upper( val ).
+
+    ASSIGN gt_class_exists[ name = lv_name ] TO FIELD-SYMBOL(<ls_hit>).
+    IF <ls_hit> IS ASSIGNED.
+      result = <ls_hit>-exists.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        " the cached spelling, not the caller's: the answer is stored under
+        " the upper-case name, so the question has to be asked in it too -
+        " otherwise the first caller's spelling decides every later answer
+        " describe_by_name knows every type - a DDIC table, a structure, a
+        " data element of that name is no class
+        DATA lo_type TYPE REF TO cl_abap_typedescr.
+        cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = lv_name
+                                             RECEIVING  p_descr_ref    = lo_type
+                                             EXCEPTIONS type_not_found = 1 ).
+        IF sy-subrc = 0 AND lo_type IS BOUND.
+          result = xsdbool( lo_type->kind = cl_abap_typedescr=>kind_class ).
+        ENDIF.
+
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    INSERT VALUE #( name   = lv_name
+                    exists = result ) INTO TABLE gt_class_exists.
+
+  ENDMETHOD.
+
   METHOD rtti_get_classname_by_ref.
 
     " an unbound reference has no class - answer with an empty name instead
@@ -1484,12 +2014,11 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
   METHOD rtti_get_t_attri_by_include.
 
-    " `type` IS the include's descriptor - the component the caller took it
-    " from (as_include = abap_true) carries the structure descriptor, and
-    " RTTI descriptors are singletons. It used to be re-described by name,
-    " an RTTI lookup per include on the binding path that could only hand
-    " back the object already in hand - or fail for a local include type
-    " whose absolute name does not resolve, where the direct cast cannot
+    " the included view, not a walk of get_components( ) of its own: the
+    " view is the one place that resolves an include - its suffix, the
+    " include inside it - and the one rtti_get_flat_components, the
+    " namespace and wide number checks and ajson read. Two resolutions of
+    " the same structure are two chances to name a component differently
     DATA sdescr TYPE REF TO cl_abap_structdescr.
     TRY.
         sdescr ?= type.
@@ -1499,39 +2028,9 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
             val      = |Include type '{ type->absolute_name }' is not a structure|
             previous = lx_cast.
     ENDTRY.
-    result = expand_components( val   = sdescr->get_components( )
-                                depth = depth ).
-
-  ENDMETHOD.
-
-  METHOD expand_components.
-
-    " see the declaration: bounded so a cyclic include chain surfaces as a
-    " readable error instead of a stack-overflow dump. 16 nested include
-    " levels is far beyond any real DDIC structure
-    IF depth > 16.
-      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
-        EXPORTING
-          val = `RTTI_INCLUDE_RECURSION - include expansion exceeded 16 levels (cyclic include?)`.
-    ENDIF.
-
-    LOOP AT val REFERENCE INTO DATA(lr_comp).
-      IF lr_comp->as_include = abap_true.
-        " INCLUDE ... RENAMING WITH SUFFIX: the structure's components are
-        " named <component><suffix>, and every nested level adds its own -
-        " the bare include names do not exist on the structure, so a
-        " binding path or ASSIGN COMPONENT built from them fails
-        DATA(lt_include) = rtti_get_t_attri_by_include( type  = lr_comp->type
-                                                        depth = depth + 1 ).
-        IF lr_comp->suffix IS NOT INITIAL.
-          LOOP AT lt_include REFERENCE INTO DATA(lr_include).
-            lr_include->name = lr_include->name && lr_comp->suffix.
-          ENDLOOP.
-        ENDIF.
-        INSERT LINES OF lt_include INTO TABLE result.
-      ELSE.
-        INSERT lr_comp->* INTO TABLE result.
-      ENDIF.
+    LOOP AT sdescr->get_included_view( ) REFERENCE INTO DATA(lr_view).
+      INSERT VALUE #( name = lr_view->name
+                      type = lr_view->type ) INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.
@@ -1570,12 +2069,8 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
     " a data object is no type name
     lo_type = cl_abap_typedescr=>describe_by_data( val ).
     IF lo_type->kind = cl_abap_typedescr=>kind_ref.
-      " REFERENCE_IS_INITIAL - see rtti_get_t_attri_by_oref
-      cl_abap_typedescr=>describe_by_data_ref( EXPORTING  p_data_ref           = val
-                                               RECEIVING p_descr_ref           = lo_type
-                                               EXCEPTIONS reference_is_initial = 1
-                                                          OTHERS               = 2 ).
-      IF sy-subrc <> 0.
+      lo_type = rtti_describe_by_data_ref( val ).
+      IF lo_type IS NOT BOUND.
         RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
           EXPORTING
             val = `RTTI_REFERENCE_IS_INITIAL`.
@@ -1610,7 +2105,7 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    result = expand_components( lo_struct->get_components( ) ).
+    result = rtti_get_t_attri_by_include( lo_struct ).
 
     IF <ls_attri_cache> IS ASSIGNED.
       <ls_attri_cache>-o_struct = lo_struct.
@@ -1673,6 +2168,163 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       RETURN.
     ENDIF.
     result = <unassign>.
+
+  ENDMETHOD.
+
+  METHOD x_raise.
+
+    RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+      EXPORTING
+        val = v.
+
+  ENDMETHOD.
+
+  METHOD filter_get_sql_where.
+
+    LOOP AT val INTO DATA(ls_filter).
+
+      IF ls_filter-t_range IS INITIAL.
+        CONTINUE.
+      ENDIF.
+
+      " the select-options are bound to the view, so the name comes back from
+      " the browser - only a plain field name goes into the WHERE clause, never
+      " a condition or a subquery on another table
+      " a character set instead of a regex: PCRE is not on 7.02, POSIX not
+      " on ABAP Cloud
+      IF ls_filter-name IS INITIAL
+          OR ls_filter-name CN `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_/`.
+        CONTINUE.
+      ENDIF.
+
+      " select-option semantics: a row matches one of the including ranges
+      " and none of the excluding ones. An excluding range arrives here
+      " already negated (filter_get_sql_cond_by_range), so the includes are
+      " joined with OR and the excludes with AND - OR-ing them too let
+      " every row through that missed a single exclude
+      DATA(lv_include) = ``.
+      DATA(lv_exclude) = ``.
+      LOOP AT ls_filter-t_range INTO DATA(ls_range).
+        DATA(lv_cond) = filter_get_sql_cond_by_range( fieldname = ls_filter-name
+                                                      range     = ls_range ).
+        IF lv_cond IS INITIAL.
+          CONTINUE.
+        ENDIF.
+        " a NULL is no empty value in SQL: A = '' misses the rows a join or a
+        " field added later left without one. An excluding row needs nothing -
+        " A <> '' is not true for a NULL either
+        IF with_null = abap_true
+            AND to_upper( ls_range-sign ) <> `E`
+            AND ( to_upper( ls_range-option ) = `EQ` OR ls_range-option IS INITIAL )
+            AND ls_range-low IS INITIAL.
+          lv_cond = |( { lv_cond } OR { ls_filter-name } IS NULL )|.
+        ENDIF.
+        IF to_upper( ls_range-sign ) = `E`.
+          lv_exclude = COND #( WHEN lv_exclude IS INITIAL THEN lv_cond
+                               ELSE |{ lv_exclude } AND { lv_cond }| ).
+        ELSE.
+          lv_include = COND #( WHEN lv_include IS INITIAL THEN lv_cond
+                               ELSE |{ lv_include } OR { lv_cond }| ).
+        ENDIF.
+      ENDLOOP.
+
+      DATA(lv_field_where) = COND string(
+        WHEN lv_include IS NOT INITIAL AND lv_exclude IS NOT INITIAL
+        THEN |( { lv_include } ) AND { lv_exclude }|
+        WHEN lv_include IS NOT INITIAL
+        THEN lv_include
+        ELSE lv_exclude ).
+
+      IF lv_field_where IS INITIAL.
+        CONTINUE.
+      ENDIF.
+
+      IF result IS INITIAL.
+        result = |( { lv_field_where } )|.
+      ELSE.
+        result = |{ result } AND ( { lv_field_where } )|.
+      ENDIF.
+
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD filter_get_sql_cond_by_range.
+
+    DATA(lv_low) = replace( val  = range-low
+                            sub  = `'`
+                            with = `''`
+                            occ  = 0 ).
+    DATA(lv_high) = replace( val  = range-high
+                             sub  = `'`
+                             with = `''`
+                             occ  = 0 ).
+    " a row appended with sign and low only, or one with `eq`: the token
+    " list and range_check read both as EQ, here the row fell out of the
+    " WHERE and the SELECT answered with rows the filter does not allow
+    DATA(lv_option) = to_upper( range-option ).
+    IF lv_option IS INITIAL.
+      lv_option = `EQ`.
+    ENDIF.
+
+    IF to_upper( range-sign ) = `E`.
+      lv_option = filter_option_negate( lv_option ).
+    ENDIF.
+
+    " CP: * and + are the wildcards and # makes the next character a plain
+    " one (`#*` is a star), as in an IN range. A _ or % the user typed is a
+    " plain character, so it is escaped for LIKE
+    DATA(lv_like) = ``.
+    DATA(lv_pos) = 0.
+    DATA(lv_len) = strlen( lv_low ).
+    WHILE lv_pos < lv_len.
+      DATA(lv_char) = substring( val = lv_low
+                                 off = lv_pos
+                                 len = 1 ).
+      IF lv_char = `#` AND lv_pos + 1 < lv_len.
+        lv_pos = lv_pos + 1.
+        lv_char = substring( val = lv_low
+                             off = lv_pos
+                             len = 1 ).
+        IF lv_char CA `#%_`.
+          lv_like = lv_like && `#` && lv_char.
+        ELSE.
+          lv_like = lv_like && lv_char.
+        ENDIF.
+      ELSEIF lv_char = `*`.
+        lv_like = lv_like && `%`.
+      ELSEIF lv_char = `+`.
+        lv_like = lv_like && `_`.
+      ELSEIF lv_char CA `#%_`.
+        lv_like = lv_like && `#` && lv_char.
+      ELSE.
+        lv_like = lv_like && lv_char.
+      ENDIF.
+      lv_pos = lv_pos + 1.
+    ENDWHILE.
+
+    CASE lv_option.
+      WHEN `EQ`.
+        result = |{ fieldname } = '{ lv_low }'|.
+      WHEN `NE`.
+        result = |{ fieldname } <> '{ lv_low }'|.
+      WHEN `LT`.
+        result = |{ fieldname } < '{ lv_low }'|.
+      WHEN `LE`.
+        result = |{ fieldname } <= '{ lv_low }'|.
+      WHEN `GT`.
+        result = |{ fieldname } > '{ lv_low }'|.
+      WHEN `GE`.
+        result = |{ fieldname } >= '{ lv_low }'|.
+      WHEN `CP`.
+        result = |{ fieldname } LIKE '{ lv_like }' ESCAPE '#'|.
+      WHEN `NP`.
+        result = |{ fieldname } NOT LIKE '{ lv_like }' ESCAPE '#'|.
+      WHEN `BT`.
+        result = |{ fieldname } BETWEEN '{ lv_low }' AND '{ lv_high }'|.
+      WHEN `NB`.
+        result = |{ fieldname } NOT BETWEEN '{ lv_low }' AND '{ lv_high }'|.
+    ENDCASE.
 
   ENDMETHOD.
 
@@ -1833,6 +2485,62 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       WHEN OTHERS.
         result = cs_ui5_msg_type-i.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_type_exists.
+
+    DATA lv_name TYPE string.
+
+    IF val IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    " upper case, as rtti_describe_by_name and rtti_check_class_exists ask
+    lv_name = to_upper( val ).
+    " the non-functional form: an unknown name comes back as sy-subrc,
+    " where the functional one ends in a classic exception
+    cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = lv_name
+                                         EXCEPTIONS type_not_found = 1
+                                                    OTHERS         = 2 ).
+    result = xsdbool( sy-subrc = 0 ).
+
+  ENDMETHOD.
+
+  METHOD rtti_create_tab_by_name.
+
+    " type_not_found is a classic exception: called functionally, an unknown
+    " name ends in a short dump no CATCH stops - so it is handled here and
+    " the caller gets an unbound reference instead
+    DATA lo_type TYPE REF TO cl_abap_typedescr.
+    " upper case, as rtti_describe_by_name and rtti_check_class_exists ask
+    cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = to_upper( val )
+                                         RECEIVING  p_descr_ref    = lo_type
+                                         EXCEPTIONS type_not_found = 1
+                                                    OTHERS         = 2 ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    " a class or an interface of that name is no data type
+    IF lo_type IS NOT INSTANCE OF cl_abap_datadescr.
+      RETURN.
+    ENDIF.
+    DATA(data_desc) = CAST cl_abap_datadescr( lo_type ).
+    DATA(gr_dyntable_typ) = cl_abap_tabledescr=>create( data_desc ).
+    CREATE DATA result TYPE HANDLE gr_dyntable_typ.
+
+  ENDMETHOD.
+
+  METHOD rtti_describe_by_data_ref.
+
+    " see the declaration: the one place this call is written
+    cl_abap_typedescr=>describe_by_data_ref( EXPORTING  p_data_ref           = val
+                                             RECEIVING  p_descr_ref          = result
+                                             EXCEPTIONS reference_is_initial = 1
+                                                        OTHERS               = 2 ).
+    IF sy-subrc <> 0.
+      CLEAR result.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -2408,12 +3116,14 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
   METHOD html_check.
 
     " a closing tag is the one shape a business text does not produce by
-    " accident; the void elements are the ones that have none. CS ignores
-    " case, so `</DIV>` and `<BR/>` are covered with it
-    result = xsdbool( val CS `</`
-                   OR val CS `<br`
-                   OR val CS `<hr`
-                   OR val CS `<img` ).
+    " accident; the void elements are the ones that have none. Each name
+    " ends at a tag boundary: a bare CS `<br` took `Betrag <Brutto> fehlt`
+    " (and `<hrs>`, `<image_id>`) for markup, and the box then cut the
+    " placeholder out of the text. Case ignored, so `</DIV>` and `<BR/>`
+    " count as well
+    result = xsdbool( find( val   = val
+                            regex = `</[a-z]|<(br|hr|img)([\s/>]|$)`
+                            case  = abap_false ) >= 0 ) ##REGEX_POSIX.
 
   ENDMETHOD.
 
@@ -2450,6 +3160,108 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       result = |{ substring( val = result
                              len = cv_data_max_text ) }...|.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_table_standard.
+
+    DATA(lo_type) = rtti_describe_by_data_ref( val ).
+    IF lo_type IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    TRY.
+        IF lo_type->kind <> cl_abap_typedescr=>kind_table.
+          RETURN.
+        ENDIF.
+        result = xsdbool( CAST cl_abap_tabledescr( lo_type )->table_kind = cl_abap_tabledescr=>tablekind_std ).
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_flat_components.
+
+    DATA(lo_type) = rtti_describe_by_data_ref( val ).
+    IF lo_type IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    TRY.
+        IF lo_type->kind = cl_abap_typedescr=>kind_table.
+          " a table of any kind: the row type is all that is asked here, and
+          " a sorted or a hashed table has the same one. The answer was
+          " empty for them until 2026-12, so a keyed table of thousands of
+          " rows took the general road of its caller, or the caller asked
+          " through a line of the table. What the answer does NOT say is
+          " the table kind - a caller that types a field symbol for a
+          " standard table asks rtti_check_table_standard
+          lo_type = CAST cl_abap_tabledescr( lo_type )->get_table_line_type( ).
+        ENDIF.
+        IF lo_type->kind <> cl_abap_typedescr=>kind_struct.
+          RETURN.
+        ENDIF.
+        " the included view, not get_components( ): an include arrives
+        " there as ONE component (as_include) that no cell can be read
+        " by, and a row type with an include - an append, a reuse
+        " structure, a DDIC table's .INCLUDE - is what many bound tables
+        " are made of. The view lists every field under the name
+        " ASSIGN COMPONENT takes, suffix applied and nested includes
+        " resolved, and it is the very call ajson's convert_struc makes -
+        " so the names are ajson's on every release, by construction. A
+        " NESTED structure stays one component of a structure kind and
+        " ends the fast path below, as before
+        DATA(lt_comp) = CAST cl_abap_structdescr( lo_type )->get_included_view( ).
+        LOOP AT lt_comp REFERENCE INTO DATA(lr_comp).
+          DATA(ls_flat) = VALUE ty_s_flat_comp( name = lr_comp->name ).
+          IF lr_comp->type->kind <> cl_abap_typedescr=>kind_elem.
+            CLEAR result.
+            RETURN.
+          ENDIF.
+          ls_flat-json_kind = rtti_get_json_kind( lr_comp->type ).
+          IF ls_flat-json_kind IS INITIAL.
+            CLEAR result.
+            RETURN.
+          ENDIF.
+          INSERT ls_flat INTO TABLE result.
+        ENDLOOP.
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_json_kind.
+
+    " the same distinctions ajson's lcl_abap_to_json=>convert_value
+    " makes, in the same order - a boolean by its type name first, so an
+    " abap_bool (a CHAR 1) is not a string
+    CASE val->absolute_name.
+      WHEN `\TYPE-POOL=ABAP\TYPE=ABAP_BOOL` OR `\TYPE=ABAP_BOOLEAN` OR `\TYPE=XSDBOOLEAN`
+          OR `\TYPE=FLAG` OR `\TYPE=XFELD`.
+        result = `B`.
+        RETURN.
+      WHEN `\TYPE=TIMESTAMP`.
+        result = `U`.
+        RETURN.
+      WHEN `\TYPE=TIMESTAMPL`.
+        result = `L`.
+        RETURN.
+    ENDCASE.
+    CASE val->type_kind.
+      WHEN cl_abap_typedescr=>typekind_char OR cl_abap_typedescr=>typekind_num
+          OR cl_abap_typedescr=>typekind_string OR cl_abap_typedescr=>typekind_hex
+          OR cl_abap_typedescr=>typekind_xstring.
+        result = `S`.
+      WHEN cl_abap_typedescr=>typekind_date.
+        result = `D`.
+      WHEN cl_abap_typedescr=>typekind_time.
+        result = `T`.
+      WHEN cl_abap_typedescr=>typekind_int OR cl_abap_typedescr=>typekind_int1
+          OR cl_abap_typedescr=>typekind_int2 OR cl_abap_typedescr=>typekind_float
+          OR cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_decfloat16
+          OR cl_abap_typedescr=>typekind_decfloat34 OR `8`.
+        " `8`: typekind_int8, a constant lower releases do not have
+        result = COND #( WHEN rtti_check_wide_number( val ) = abap_true THEN `P` ELSE `N` ).
+    ENDCASE.
 
   ENDMETHOD.
 
@@ -2844,6 +3656,13 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
     result = msg.
 
+    " the name first: most components of a business structure are no
+    " message component, and the type of their value need not be asked
+    DATA(lv_target) = msg_map_target( name ).
+    IF lv_target IS INITIAL.
+      RETURN.
+    ENDIF.
+
     " The value is a component of an ARBITRARY structure: msg_get_internal
     " walks whatever an app hands to message_box_display( ) and maps every
     " component BY NAME. A business structure with a component that happens
@@ -2864,24 +3683,24 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    CASE name.
-      WHEN `ID` OR `MSGID` OR `ARBGB`.
+    CASE lv_target.
+      WHEN `ID`.
         result-id = val.
-      WHEN `NO` OR `NUMBER` OR `MSGNO` OR `TXTNR`.
+      WHEN `NO`.
         result-no = val.
-      WHEN `MESSAGE` OR `TEXT`.
+      WHEN `TEXT`.
         result-text = val.
-      WHEN `TYPE` OR `MSGTY` OR `M_SEVERITY`.
+      WHEN `TYPE`.
         result-type = val.
-      WHEN `MESSAGE_V1` OR `MSGV1` OR `V1`.
+      WHEN `V1`.
         result-v1 = val.
-      WHEN `MESSAGE_V2` OR `MSGV2` OR `V2`.
+      WHEN `V2`.
         result-v2 = val.
-      WHEN `MESSAGE_V3` OR `MSGV3` OR `V3`.
+      WHEN `V3`.
         result-v3 = val.
-      WHEN `MESSAGE_V4` OR `MSGV4` OR `V4`.
+      WHEN `V4`.
         result-v4 = val.
-      WHEN `TIME_STMP`.
+      WHEN `TIMESTAMPL`.
         " the one target that is not a string: a printable but non-numeric
         " value (`2026-09-16 10:00` in a char field of that name) converts
         " into the packed timestamp with CX_SY_CONVERSION_NO_NUMBER, which
@@ -2892,6 +3711,53 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
           CATCH cx_root ##NO_HANDLER.
         ENDTRY.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD msg_map_target.
+
+    CASE name.
+      WHEN `ID` OR `MSGID` OR `ARBGB`.
+        result = `ID`.
+      WHEN `NO` OR `NUMBER` OR `MSGNO` OR `TXTNR`.
+        result = `NO`.
+      WHEN `MESSAGE` OR `TEXT`.
+        result = `TEXT`.
+      WHEN `TYPE` OR `MSGTY` OR `M_SEVERITY`.
+        result = `TYPE`.
+      WHEN `MESSAGE_V1` OR `MSGV1` OR `V1`.
+        result = `V1`.
+      WHEN `MESSAGE_V2` OR `MSGV2` OR `V2`.
+        result = `V2`.
+      WHEN `MESSAGE_V3` OR `MSGV3` OR `V3`.
+        result = `V3`.
+      WHEN `MESSAGE_V4` OR `MSGV4` OR `V4`.
+        result = `V4`.
+      WHEN `TIME_STMP`.
+        result = `TIMESTAMPL`.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD msg_check_struct.
+
+    " the questions msg_get_internal and msg_map ask of every component of
+    " every row, asked once of the components of one row: the name and the
+    " kind of a component are the same in every row of a table
+    LOOP AT rtti_get_t_attri_by_any( val ) REFERENCE INTO DATA(lr_attri).
+      ASSIGN COMPONENT lr_attri->name OF STRUCTURE val TO FIELD-SYMBOL(<comp>).
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      IF lr_attri->name = `ITEM` AND check_msg_container( <comp> ) = abap_true.
+        result = abap_true.
+        RETURN.
+      ENDIF.
+      IF msg_map_target( lr_attri->name ) IS NOT INITIAL AND rtti_check_printable( <comp> ) = abap_true.
+        result = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -3746,6 +4612,34 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD auth_check.
+
+    DATA lv_object   TYPE c LENGTH 10.
+    DATA lv_field    TYPE c LENGTH 10.
+    DATA lv_value    TYPE c LENGTH 40.
+    DATA lv_activity TYPE c LENGTH 2.
+
+    lv_object   = object.
+    lv_field    = field.
+    lv_value    = value.
+    lv_activity = activity.
+
+    " an object without the field ACTVT (S_ADMI_FCD, S_TCODE) is checked
+    " with an empty activity - naming a field the object does not have is
+    " a failed check, never a granted one
+    IF lv_activity IS INITIAL.
+      AUTHORITY-CHECK OBJECT lv_object
+        ID lv_field FIELD lv_value.
+    ELSE.
+      AUTHORITY-CHECK OBJECT lv_object
+        ID lv_field FIELD lv_value
+        ID 'ACTVT' FIELD lv_activity.
+    ENDIF.
+
+    result = xsdbool( sy-subrc = 0 ).
+
+  ENDMETHOD.
+
   METHOD text_get.
 
     DATA lv_msgid TYPE c LENGTH 20.
@@ -4263,7 +5157,13 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
     " structured row and handed down, not asked of every row - the check
     " describes every table component of a row, which a business table of a
     " few thousand rows paid a few thousand times before the box even
-    " decided it carries no message at all
+    " decided it carries no message at all.
+    " And so is "can a row carry a message": a row type without any of the
+    " components msg_map looks for maps to an entry with nothing in it, row
+    " by row - thousands of empty entries for a business table handed to a
+    " message box, which every reader drops again before the data renderer
+    " shows the first hundred rows. Such a table has no messages, and says
+    " so before its first row is mapped
     DATA(lv_rap)   = abap_false.
     DATA(lv_first) = abap_true.
     LOOP AT it_tab ASSIGNING FIELD-SYMBOL(<row>).
@@ -4273,6 +5173,9 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
         IF lv_row_kind = cl_abap_datadescr=>typekind_struct1
             OR lv_row_kind = cl_abap_datadescr=>typekind_struct2.
           lv_rap = check_is_rap_struct( <row> ).
+          IF lv_rap = abap_false AND msg_check_struct( <row> ) = abap_false.
+            RETURN.
+          ENDIF.
         ENDIF.
       ENDIF.
       IF lv_rap = abap_true AND <row> IS NOT INITIAL.
@@ -4347,6 +5250,52 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
         ENDIF.
       CATCH cx_root INTO result ##NO_HANDLER.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD time_get_iso_by_stamp.
+
+    " the statements of ajson's format_timestamp, unchanged - the zone as
+    " a C(6) constant, the date and the time initial before the
+    " conversion, which leaves them alone for a time stamp it refuses
+    CONSTANTS lc_utc TYPE c LENGTH 6 VALUE 'UTC'.
+
+    DATA lv_date TYPE d.
+    DATA lv_time TYPE t.
+
+    CONVERT TIME STAMP val TIME ZONE lc_utc
+      INTO DATE lv_date TIME lv_time.
+
+    result = |{ lv_date+0(4) }-{ lv_date+4(2) }-{ lv_date+6(2) }T{ lv_time+0(2) }:{ lv_time+2(2) }:{ lv_time+4(2) }Z|.
+
+  ENDMETHOD.
+
+  METHOD time_get_iso_by_stampl.
+
+    " the statements of ajson's format_timestampl, unchanged - see
+    " time_get_iso_by_stamp; the fraction is taken from the rendered
+    " number, not computed
+    CONSTANTS lc_utc TYPE c LENGTH 6 VALUE 'UTC'.
+
+    DATA lv_date TYPE d.
+    DATA lv_time TYPE t.
+    DATA lv_frac TYPE string.
+    DATA lv_int  TYPE string.
+
+    CONVERT TIME STAMP val TIME ZONE lc_utc
+      INTO DATE lv_date TIME lv_time.
+
+    SPLIT |{ val }| AT `.` INTO lv_int lv_frac.
+    lv_frac = shift_right( val = lv_frac
+                           sub = `0` ).
+    lv_frac = shift_left( val = lv_frac
+                          sub = ` ` ).
+    IF lv_frac IS INITIAL.
+      lv_frac = `0`.
+    ENDIF.
+
+    result = |{ lv_date+0(4) }-{ lv_date+4(2) }-{ lv_date+6(2) }T{ lv_time+0(2) }:{ lv_time+2(2) }:{ lv_time+4(2) }| &&
+             |.{ lv_frac }Z|.
 
   ENDMETHOD.
 
@@ -4523,6 +5472,33 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD filter_option_negate.
+
+    result = val.
+    CASE result.
+      WHEN `EQ`. result = `NE`.
+      WHEN `NE`. result = `EQ`.
+      WHEN `LT`. result = `GE`.
+      WHEN `LE`. result = `GT`.
+      WHEN `GT`. result = `LE`.
+      WHEN `GE`. result = `LT`.
+      WHEN `CP`. result = `NP`.
+      WHEN `NP`. result = `CP`.
+      WHEN `BT`. result = `NB`.
+      WHEN `NB`. result = `BT`.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD filter_sql_quote.
+
+    result = |'{ replace( val  = CONV string( val )
+                          sub  = `'`
+                          with = `''`
+                          occ  = 0 ) }'|.
+
+  ENDMETHOD.
+
   METHOD msg_get_rap_cause_value.
 
     " the name of an IF_ABAP_BEHV=>T_FAIL_CAUSE value to its base value;
@@ -4612,6 +5588,554 @@ CLASS z2ui5_cl_ifm_context IMPLEMENTATION.
       CATCH cx_root.
         result = abap_false.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_raise_subrc.
+
+    IF subrc = 0.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_exception) = `OTHERS`.
+    LOOP AT t_exception INTO DATA(ls_exception) WHERE value = subrc.
+      lv_exception = ls_exception-name.
+    ENDLOOP.
+    DATA(lv_msg) = ``.
+    IF sy-msgid IS NOT INITIAL.
+      lv_msg = |: { text_get( msgid = sy-msgid
+                              msgno = sy-msgno
+                              v1    = sy-msgv1
+                              v2    = sy-msgv2
+                              v3    = sy-msgv3
+                              v4    = sy-msgv4 ) }|.
+    ENDIF.
+    RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+      EXPORTING
+        val = |{ function } raised { lv_exception }{ lv_msg }|.
+
+  ENDMETHOD.
+
+  METHOD range_check.
+
+    FIELD-SYMBOLS <line>   TYPE any.
+    FIELD-SYMBOLS <sign>   TYPE any.
+    FIELD-SYMBOLS <option> TYPE any.
+    FIELD-SYMBOLS <low>    TYPE any.
+    FIELD-SYMBOLS <high>   TYPE any.
+    DATA lv_has_include TYPE abap_bool.
+    DATA lv_included    TYPE abap_bool.
+    DATA lv_match       TYPE abap_bool.
+
+    LOOP AT range ASSIGNING <line>.
+      UNASSIGN: <sign>, <option>, <low>, <high>.
+      ASSIGN COMPONENT `SIGN` OF STRUCTURE <line> TO <sign>.
+      ASSIGN COMPONENT `OPTION` OF STRUCTURE <line> TO <option>.
+      ASSIGN COMPONENT `LOW` OF STRUCTURE <line> TO <low>.
+      ASSIGN COMPONENT `HIGH` OF STRUCTURE <line> TO <high>.
+      IF <sign> IS NOT ASSIGNED OR <option> IS NOT ASSIGNED
+          OR <low> IS NOT ASSIGNED OR <high> IS NOT ASSIGNED.
+        CONTINUE.
+      ENDIF.
+
+      lv_match = range_line_check( val    = val
+                                   option = <option>
+                                   low    = <low>
+                                   high   = <high> ).
+      " `e` as the token list and the WHERE clause read it: an excluding row
+      IF to_upper( CONV string( <sign> ) ) = `E`.
+        IF lv_match = abap_true.
+          RETURN.
+        ENDIF.
+      ELSE.
+        lv_has_include = abap_true.
+        IF lv_match = abap_true.
+          lv_included = abap_true.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    " no include line at all selects everything the excludes left over
+    result = xsdbool( lv_has_include = abap_false OR lv_included = abap_true ).
+
+  ENDMETHOD.
+
+  METHOD range_line_check.
+
+    " `eq` is EQ, as the token list and the WHERE clause read it
+    CASE to_upper( CONV string( option ) ).
+      WHEN `EQ` OR ``.
+        result = xsdbool( val = low ).
+      WHEN `NE`.
+        result = xsdbool( val <> low ).
+      WHEN `GT`.
+        result = xsdbool( val > low ).
+      WHEN `GE`.
+        result = xsdbool( val >= low ).
+      WHEN `LT`.
+        result = xsdbool( val < low ).
+      WHEN `LE`.
+        result = xsdbool( val <= low ).
+      WHEN `BT`.
+        result = xsdbool( val >= low AND val <= high ).
+      WHEN `NB`.
+        result = xsdbool( val < low OR val > high ).
+      WHEN `CP`.
+        result = xsdbool( val CP low ).
+      WHEN `NP`.
+        result = xsdbool( val NP low ).
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD row_get_text.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DATA(lv_name) = to_upper( name ).
+    ASSIGN COMPONENT lv_name OF STRUCTURE row TO <field>.
+    IF sy-subrc = 0.
+      result = c_trim( CONV string( <field> ) ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD db_select_ordered.
+
+    FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+
+    DATA(lv_tab) = to_upper( c_trim( tabname ) ).
+    DATA(lv_where) = CONV string( where ).
+    DATA(lv_order) = CONV string( order_by ).
+
+    result = rtti_create_tab_by_name( lv_tab ).
+    ASSIGN result->* TO <tab>.
+    IF <tab> IS NOT ASSIGNED.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |DB_TABLE_NOT_FOUND - no table or view { lv_tab }|.
+    ENDIF.
+
+    TRY.
+        IF max_rows > 0.
+          SELECT * FROM (lv_tab) WHERE (lv_where) ORDER BY (lv_order) INTO TABLE @<tab> UP TO @max_rows ROWS.
+        ELSE.
+          SELECT * FROM (lv_tab) WHERE (lv_where) ORDER BY (lv_order) INTO TABLE @<tab>.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD filter_sql_add_dates.
+
+    result = where.
+    IF date_from IS NOT INITIAL.
+      DATA(lv_from) = |{ column } >= { filter_sql_quote( CONV string( date_from ) ) }|.
+      result = COND #( WHEN result IS INITIAL THEN lv_from ELSE |( { result } ) AND { lv_from }| ).
+    ENDIF.
+    IF date_to IS NOT INITIAL.
+      DATA(lv_to) = |{ column } <= { filter_sql_quote( CONV string( date_to ) ) }|.
+      result = COND #( WHEN result IS INITIAL THEN lv_to ELSE |( { result } ) AND { lv_to }| ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD idoc_docnum_in.
+
+    result = c_trim( val ).
+    IF result IS NOT INITIAL AND result CO `0123456789` AND strlen( result ) < 16.
+      result = |{ repeat( val = `0`
+                          occ = 16 - strlen( result ) ) }{ result }|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD idoc_status_text.
+
+    result = c_trim( text ).
+    IF result IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lt_value) = VALUE string_table( ( c_trim( v1 ) ) ( c_trim( v2 ) ) ( c_trim( v3 ) ) ( c_trim( v4 ) ) ).
+    " by number first, so that a value holding `&` is not read again
+    DATA(lv_out) = ``.
+    DATA(lv_next) = 1.
+    DATA(lv_length) = strlen( result ).
+    DATA(lv_offset) = 0.
+    WHILE lv_offset < lv_length.
+      DATA(lv_char) = result+lv_offset(1).
+      lv_offset = lv_offset + 1.
+      IF lv_char <> `&`.
+        lv_out = lv_out && lv_char.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_index) = lv_next.
+      IF lv_offset < lv_length.
+        DATA(lv_digit) = result+lv_offset(1).
+        IF lv_digit CO `1234`.
+          lv_index = lv_digit.
+          lv_offset = lv_offset + 1.
+        ELSE.
+          lv_next = lv_next + 1.
+        ENDIF.
+      ELSE.
+        lv_next = lv_next + 1.
+      ENDIF.
+      IF lv_index <= 4.
+        lv_out = lv_out && lt_value[ lv_index ].
+      ENDIF.
+    ENDWHILE.
+    result = c_trim( lv_out ).
+
+  ENDMETHOD.
+
+  METHOD idoc_map_row.
+
+    result-docnum           = row_get_text( row  = row
+                                            name = `DOCNUM` ).
+    result-status           = row_get_text( row  = row
+                                            name = `STATUS` ).
+    result-direction        = row_get_text( row  = row
+                                            name = `DIRECT` ).
+    result-message_type     = row_get_text( row  = row
+                                            name = `MESTYP` ).
+    result-basic_type       = row_get_text( row  = row
+                                            name = `IDOCTP` ).
+    result-extension        = row_get_text( row  = row
+                                            name = `CIMTYP` ).
+    result-sender_port      = row_get_text( row  = row
+                                            name = `SNDPOR` ).
+    result-sender_type      = row_get_text( row  = row
+                                            name = `SNDPRT` ).
+    result-sender_partner   = row_get_text( row  = row
+                                            name = `SNDPRN` ).
+    result-receiver_port    = row_get_text( row  = row
+                                            name = `RCVPOR` ).
+    result-receiver_type    = row_get_text( row  = row
+                                            name = `RCVPRT` ).
+    result-receiver_partner = row_get_text( row  = row
+                                            name = `RCVPRN` ).
+    result-created_date     = row_get_text( row  = row
+                                            name = `CREDAT` ).
+    result-created_time     = row_get_text( row  = row
+                                            name = `CRETIM` ).
+    result-changed_date     = row_get_text( row  = row
+                                            name = `UPDDAT` ).
+    result-changed_time     = row_get_text( row  = row
+                                            name = `UPDTIM` ).
+
+  ENDMETHOD.
+
+  METHOD idoc_search.
+
+    DATA lt_filter TYPE ty_t_filter_multi.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `idoc_search` ).
+
+    " DOCNUM is NUMC 16: a number is compared with its leading zeros
+    DATA(lt_docnum) = t_docnum.
+    LOOP AT lt_docnum ASSIGNING FIELD-SYMBOL(<ls_docnum>).
+      <ls_docnum>-low  = idoc_docnum_in( <ls_docnum>-low ).
+      <ls_docnum>-high = idoc_docnum_in( <ls_docnum>-high ).
+    ENDLOOP.
+
+    INSERT VALUE #( name    = `DOCNUM`
+                    t_range = lt_docnum ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `STATUS`
+                    t_range = t_status ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `DIRECT`
+                    t_range = t_direction ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `MESTYP`
+                    t_range = t_message_type ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `IDOCTP`
+                    t_range = t_basic_type ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+
+    " the partner on either side
+    IF t_partner IS NOT INITIAL.
+      DATA(lv_sender) = filter_get_sql_where( VALUE #( ( name    = `SNDPRN`
+                                                         t_range = t_partner ) ) ).
+      DATA(lv_receiver) = filter_get_sql_where( VALUE #( ( name    = `RCVPRN`
+                                                           t_range = t_partner ) ) ).
+      IF lv_sender IS NOT INITIAL AND lv_receiver IS NOT INITIAL.
+        DATA(lv_partner) = |( ( { lv_sender } ) OR ( { lv_receiver } ) )|.
+        lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_partner ELSE |( { lv_where } ) AND { lv_partner }| ).
+      ENDIF.
+    ENDIF.
+
+    lv_where = filter_sql_add_dates( where     = lv_where
+                                     column    = `CREDAT`
+                                     date_from = date_from
+                                     date_to   = date_to ).
+
+    DATA(lr_rows) = db_select_ordered( tabname  = `EDIDC`
+                                       where    = lv_where
+                                       order_by = `CREDAT DESCENDING, CRETIM DESCENDING, DOCNUM DESCENDING`
+                                       max_rows = max_rows ).
+    ASSIGN lr_rows->* TO <rows>.
+    LOOP AT <rows> ASSIGNING <row>.
+      INSERT idoc_map_row( <row> ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD idoc_map_status.
+
+    result-counter = row_get_text( row  = row
+                                   name = `COUNTR` ).
+    result-date    = row_get_text( row  = row
+                                   name = `LOGDAT` ).
+    result-time    = row_get_text( row  = row
+                                   name = `LOGTIM` ).
+    result-status  = row_get_text( row  = row
+                                   name = `STATUS` ).
+    result-msgtype = row_get_text( row  = row
+                                   name = `STATYP` ).
+    result-msgid   = row_get_text( row  = row
+                                   name = `STAMID` ).
+    result-msgno   = row_get_text( row  = row
+                                   name = `STAMNO` ).
+    result-user    = row_get_text( row  = row
+                                   name = `UNAME` ).
+    result-program = row_get_text( row  = row
+                                   name = `REPID` ).
+    result-segment = row_get_text( row  = row
+                                   name = `SEGNUM` ).
+    result-field   = row_get_text( row  = row
+                                   name = `SEGFLD` ).
+    " the text of a record without a message id; idoc_get_status puts the
+    " T100 message in its place where there is one
+    result-text    = idoc_status_text( text = row_get_text( row  = row
+                                                            name = `STATXT` )
+                                       v1   = row_get_text( row  = row
+                                                            name = `STAPA1` )
+                                       v2   = row_get_text( row  = row
+                                                            name = `STAPA2` )
+                                       v3   = row_get_text( row  = row
+                                                            name = `STAPA3` )
+                                       v4   = row_get_text( row  = row
+                                                            name = `STAPA4` ) ).
+
+  ENDMETHOD.
+
+  METHOD idoc_get_status.
+
+    TYPES:
+      BEGIN OF ty_s_teds2,
+        status TYPE c LENGTH 2,
+        descrp TYPE c LENGTH 70,
+      END OF ty_s_teds2.
+    DATA lt_teds2 TYPE STANDARD TABLE OF ty_s_teds2 WITH EMPTY KEY.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `idoc_get_status` ).
+
+    DATA(lv_docnum) = idoc_docnum_in( docnum ).
+    IF lv_docnum IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(lr_rows) = db_select_ordered( tabname  = `EDIDS`
+                                       where    = |DOCNUM = { filter_sql_quote( lv_docnum ) }|
+                                       order_by = `LOGDAT, LOGTIM, COUNTR`
+                                       max_rows = 0 ).
+    ASSIGN lr_rows->* TO <rows>.
+    IF <rows> IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TEDS2`.
+        DATA(lv_langu) = context_get_sy( )-langu.
+        SELECT status, descrp FROM (lv_tab) WHERE langua = @lv_langu
+          ORDER BY status
+          INTO CORRESPONDING FIELDS OF TABLE @lt_teds2.
+      CATCH cx_root.
+        CLEAR lt_teds2.
+    ENDTRY.
+
+    FIELD-SYMBOLS <ls_teds2> LIKE LINE OF lt_teds2.
+    LOOP AT <rows> ASSIGNING <row>.
+      DATA(ls_status) = idoc_map_status( <row> ).
+      UNASSIGN <ls_teds2>.
+      ASSIGN lt_teds2[ status = ls_status-status ] TO <ls_teds2>.
+      IF <ls_teds2> IS ASSIGNED.
+        ls_status-status_text = c_trim( CONV string( <ls_teds2>-descrp ) ).
+      ENDIF.
+      IF ls_status-msgid IS NOT INITIAL.
+        TRY.
+            DATA(lv_text) = text_get( msgid = ls_status-msgid
+                                      msgno = ls_status-msgno
+                                      v1    = row_get_text( row  = <row>
+                                                            name = `STAPA1` )
+                                      v2    = row_get_text( row  = <row>
+                                                            name = `STAPA2` )
+                                      v3    = row_get_text( row  = <row>
+                                                            name = `STAPA3` )
+                                      v4    = row_get_text( row  = <row>
+                                                            name = `STAPA4` ) ).
+            IF lv_text IS NOT INITIAL.
+              ls_status-text = lv_text.
+            ENDIF.
+          CATCH cx_root ##NO_HANDLER.
+        ENDTRY.
+      ENDIF.
+      INSERT ls_status INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_bind.
+
+    DATA ls_interface TYPE ty_s_fm_param.
+    DATA lv_found     TYPE abap_bool.
+    FIELD-SYMBOLS <target> TYPE any.
+
+    CLEAR ref.
+    DATA(lv_name) = c_trim_upper( name ).
+    LOOP AT t_interface INTO ls_interface WHERE parameter = lv_name AND paramclass <> `X`.
+      lv_found = abap_true.
+      EXIT.
+    ENDLOOP.
+
+    IF lv_found = abap_true.
+      TRY.
+          ref = sys_fm_create_param( ls_interface ).
+        CATCH cx_root.
+          " a parameter without a type the dictionary knows
+          CLEAR ref.
+      ENDTRY.
+    ENDIF.
+    IF ref IS NOT BOUND.
+      IF optional = abap_true.
+        RETURN.
+      ENDIF.
+      RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+        EXPORTING
+          val = |{ function }: no parameter { lv_name }|.
+    ENDIF.
+
+    IF value IS SUPPLIED.
+      ASSIGN ref->* TO <target>.
+      <target> = value.
+    ENDIF.
+
+    INSERT VALUE #( name  = lv_name
+                    kind  = SWITCH #( ls_interface-paramclass
+                                      WHEN `I` THEN abap_func_exporting
+                                      WHEN `E` THEN abap_func_importing
+                                      WHEN `C` THEN abap_func_changing
+                                      ELSE abap_func_tables )
+                    value = ref ) INTO TABLE t_param.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_bind_missing.
+
+    " an exporting parameter of the module is never mandatory for a caller
+    LOOP AT t_interface INTO DATA(ls_interface)
+         WHERE optional = abap_false AND paramclass <> `X` AND paramclass <> `E`.
+      IF line_exists( t_param[ name = ls_interface-parameter ] ).
+        CONTINUE.
+      ENDIF.
+      sys_fm_bind( EXPORTING function    = function
+                             t_interface = t_interface
+                             name        = ls_interface-parameter
+                             optional    = abap_true
+                   CHANGING  t_param     = t_param ).
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD idoc_reprocess.
+
+    DATA lv_function TYPE string VALUE `APPLICATION_IDOC_POST_IMMEDIAT`.
+    DATA lt_param    TYPE abap_func_parmbind_tab.
+    DATA lr_control  TYPE REF TO data.
+    DATA lv_table    TYPE string.
+    FIELD-SYMBOLS <rows>     TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>      TYPE any.
+    FIELD-SYMBOLS <controls> TYPE STANDARD TABLE.
+
+    DATA(lv_docnum) = idoc_docnum_in( docnum ).
+    IF lv_docnum IS INITIAL.
+      x_raise( `idoc_reprocess: the IDoc number is missing` ).
+    ENDIF.
+    x_raise_on_cloud( `idoc_reprocess` ).
+
+    DATA(lv_where) = |DOCNUM = { filter_sql_quote( lv_docnum ) }|.
+    DATA(lr_rows) = db_select_ordered( tabname  = `EDIDC`
+                                       where    = lv_where
+                                       order_by = `DOCNUM`
+                                       max_rows = 1 ).
+    ASSIGN lr_rows->* TO <rows>.
+    IF <rows> IS INITIAL.
+      x_raise( |idoc_reprocess: no IDoc { lv_docnum }| ).
+    ENDIF.
+    LOOP AT <rows> ASSIGNING <row>.
+      EXIT.
+    ENDLOOP.
+    IF row_get_text( row  = <row>
+                     name = `DIRECT` ) <> `2`.
+      x_raise( |idoc_reprocess: IDoc { lv_docnum } is not inbound| ).
+    ENDIF.
+
+    TRY.
+        " the table of control records: found by its type, whatever the
+        " release names the parameter
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        LOOP AT lt_interface INTO DATA(ls_interface) WHERE paramclass = `T` AND typename = `EDIDC`.
+          lv_table = ls_interface-parameter.
+          EXIT.
+        ENDLOOP.
+        IF lv_table IS INITIAL.
+          x_raise( |{ lv_function }: no table of control records in this release| ).
+        ENDIF.
+        sys_fm_bind( EXPORTING function    = lv_function
+                               t_interface = lt_interface
+                               name        = lv_table
+                     IMPORTING ref         = lr_control
+                     CHANGING  t_param     = lt_param ).
+        sys_fm_bind_missing( EXPORTING function    = lv_function
+                                       t_interface = lt_interface
+                             CHANGING  t_param     = lt_param ).
+        ASSIGN lr_control->* TO <controls>.
+        INSERT <row> INTO TABLE <controls>.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+      CATCH z2ui5_cx_ifm_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE z2ui5_cx_ifm_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    " the status the application left the IDoc in
+    UNASSIGN <rows>.
+    lr_rows = db_select_ordered( tabname  = `EDIDC`
+                                 where    = lv_where
+                                 order_by = `DOCNUM`
+                                 max_rows = 1 ).
+    ASSIGN lr_rows->* TO <rows>.
+    LOOP AT <rows> ASSIGNING <row>.
+      result = row_get_text( row  = <row>
+                             name = `STATUS` ).
+    ENDLOOP.
 
   ENDMETHOD.
 

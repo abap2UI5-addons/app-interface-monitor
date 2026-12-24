@@ -491,7 +491,7 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
                                                WHEN z2ui5_if_ifm_types=>cs_status-processed THEN `Success`
                                                WHEN z2ui5_if_ifm_types=>cs_status-failed    THEN `Error`
                                                ELSE `Information` )
-                      interface    = lr_message->interface
+                      interface    = COND #( WHEN lr_message->source = `IDOC` THEN |IDoc: { lr_message->interface }| ELSE lr_message->interface )
                       partner      = lr_message->partner
                       time         = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val       = CONV #( lr_message->timestamp )
                                                                                     time_zone = lv_zone )

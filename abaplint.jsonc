@@ -107,7 +107,8 @@
     "db_operation_in_loop": true,
     "modify_only_own_db_tables": true,
     "select_add_order_by": {"exclude": []},
-    "select_performance": true,
+    // Vendor dynamic rows are typed at runtime. Keep application SQL checked.
+    "select_performance": {"exclude": ["z2ui5_cl_ifm_context"]},
     "select_single_full_key": {"exclude": []},
     // the strict SQL ABAP Cloud requires: @ before a host variable, INTO
     // last - the downport writes the SQL of 7.02 for the branch 702

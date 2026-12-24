@@ -296,3 +296,13 @@ removed from `z2ui5_cl_ifm_sys`.
 | Method of `z2ui5_cl_ifm_sys` | Signature in technical-api | What it does |
 | --- | --- | --- |
 | `db_commit` | `CLASS-METHODS db_commit.` in `zabaputil_cl_util_util_context`, section Database, next to `db_rollback` | Commits the database changes of the current LUW (`COMMIT WORK`). Its test: a row written, committed, then `db_rollback( )` - the row is still there |
+
+## IDoc pilot
+
+Pending on SAP. Use a disposable inbound message in a nonproductive client
+with outbound connections disabled. Record WE02 number, message type, partner,
+time and status 51. Verify absence without the display role, read-only details
+with 03 and a rejected retry without 16. Correct the synthetic master data.
+With 03 and 16 retry once. Compare status and document count with WE02,
+check that a second retry is refused after successful posting and remove the
+temporary role. In Cloud confirm that the stored-message list works alone.
