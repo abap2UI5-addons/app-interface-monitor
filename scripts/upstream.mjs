@@ -4,8 +4,7 @@
  * run in (scripts/unit.mjs).
  *
  * It lands under .deps/ (ignored by git), a folder per commit, and is made
- * once. abaplint.jsonc follows the framework's main itself; bump the commit
- * here when a change on main is wanted, and nothing else moves by itself.
+ * once. The organisation sync updates this commit with the abaplint release pin.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
