@@ -104,9 +104,6 @@ CLASS z2ui5_cl_ifm_app DEFINITION
     "! Opens the message of the row pressed.
     METHODS select.
 
-    "! search( ) for a return from the message - an error is a message box.
-    METHODS refresh.
-
     "! Processes the ticked failed messages again and shows the result.
     METHODS restart_many.
 
@@ -146,7 +143,12 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
       view_display( ).
     ELSEIF client->check_on_nav_back( ).
       " back from a message: the filter stays, the rows are read again
-      refresh( ).
+      TRY.
+          CLEAR t_interface.
+          model_init( ).
+        CATCH cx_root INTO DATA(lx_error).
+          client->message_box_display( text = lx_error->get_text( ) type = `error` ).
+      ENDTRY.
       view_display( ).
     ELSEIF client->check_on_navigated( ).
       view_display( ).
@@ -170,6 +172,10 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
         )->ele( `Page`
             )->a( n = `title` v = `Interface Monitor` ).
 
+    IF z2ui5_cl_ifm_context=>auth_check( object = `Z2UI5_IFM` field = `ZIFMSRC`
+                                         value = `CONFIG` activity = `02` ) = abap_true.
+      page->tag( `Button` )->a( n = `text` v = `Configure interfaces` )->a( n = `press` v = client->_event( `CONFIG` ) ).
+    ENDIF.
     page->ele( `OverflowToolbar`
         )->ele( `content`
 
@@ -295,6 +301,8 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
     TRY.
         CASE client->get_event( ).
+          WHEN `CONFIG`.
+            client->nav_app_call( NEW z2ui5_cl_ifm_app_cfg( ) ).
           WHEN `FILTER`.
             search( ).
           WHEN `MORE`.
@@ -439,16 +447,6 @@ CLASS z2ui5_cl_ifm_app IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD refresh.
-
-    TRY.
-        search( ).
-      CATCH cx_root INTO DATA(lx_error).
-        client->message_box_display( text = lx_error->get_text( )
-                                     type = `error` ).
-    ENDTRY.
-
-  ENDMETHOD.
 
   METHOD filter.
 

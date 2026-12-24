@@ -169,29 +169,29 @@ Views are built with `z2ui5_cl_ui5_view_builder`. PUBLIC is bound data only.
   new error. Both only for a `FAILED` message that is stored here.
 - [x] **2.4 Restart many.** Multi-select in the list, `Process again` for the selected failed
   messages, a result dialog: so many processed, so many failed again.
-- [ ] **2.5 The interfaces: `z2ui5_cl_ifm_app_cfg`.** List, create, change and delete the
+- [x] **2.5 The interfaces: `z2ui5_cl_ifm_app_cfg`.** List, create, change and delete the
   entries of the registry.
 - [x] **2.6 Entry in README.** How the app is started, with a screenshot of the list and of a
   message.
 
 ## 3 - The IDoc adapter (`src/01`)
 
-- [ ] **3.1 `z2ui5_if_ifm_adapter` and the adapter registry.** The interface as README shows it
+- [x] **3.1 `z2ui5_if_ifm_adapter` and the adapter registry.** The interface as README shows it
   (`restart` declares no `RAISING`: `z2ui5_cx_ifm_error` is a `cx_no_check`, see 1.1), plus
   `name( )`. `z2ui5_cl_ifm=>get_adapters( )` returns the active adapters; which are active
   is a constant list in one method for now.
-- [ ] **3.2 `z2ui5_cl_ifm_adp_idoc`.** `read_messages( filter )` reads IDocs with the context
+- [x] **3.2 `z2ui5_cl_ifm_adp_idoc`.** `read_messages( filter )` reads IDocs with the context
   methods `idoc_search` and `idoc_get_status` and maps them to `ty_s_message`: the IDoc number
   as message id with a prefix that names the adapter, message type as interface, partner,
   creation time, the last status text as error. The IDoc statuses map to the three status
   values; the mapping is one method with a test per group (in error, processed, waiting).
   `restart( )` calls the context method `idoc_reprocess`.
-- [ ] **3.3 The list shows both.** `search( )` merges what is stored here with what the adapters
+- [x] **3.3 The list shows both.** `search( )` merges what is stored here with what the adapters
   return, newest first, within the row limit. A message of an adapter is marked as such; its
   content is read-only, `Process again` calls the adapter.
 - [ ] **3.4 ABAP Cloud.** On ABAP Cloud the adapter returns nothing and raises nothing. A test
   with a context double shows it.
-- [ ] **3.5 System test.** The steps to check the adapter on a system - an IDoc in error, shown
+- [x] **3.5 System test.** The steps to check the adapter on a system - an IDoc in error, shown
   in the list, restarted - are written into `AGENTS.md`. Mark there whether they were carried
   out.
 
