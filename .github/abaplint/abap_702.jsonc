@@ -18,7 +18,7 @@
       // value to `git clone --branch`; the downport is linted against the
       // framework's branch 702, what a 7.02 system installs
       "url": "https://github.com/abap2UI5/abap2UI5",
-      "branch": "702",
+      "branch": "1.153.0-702",
       "folder": "/abap2UI5",
       "files": "/src/0[0-2]/**/*.*"
     }
