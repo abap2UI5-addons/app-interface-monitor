@@ -65,12 +65,15 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
   METHOD pretty.
     " a line feed, a carriage return or a tab before the first bracket or
     " tag is whitespace too
-    DATA(lv_text) = condense( blanks( val ) ).
+    DATA lv_text TYPE string.
+    lv_text = condense( blanks( val ) ).
     IF lv_text IS INITIAL.
       result = val.
       RETURN.
     ENDIF.
-    CASE substring( val = lv_text len = 1 ).
+    DATA temp1 TYPE string.
+    temp1 = substring( val = lv_text len = 1 ).
+    CASE temp1.
       WHEN `{` OR `[`.
         result = json( val ).
       WHEN `<`.
@@ -87,10 +90,13 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
     DATA lv_line      TYPE string.
     DATA lt_line      TYPE string_table.
 
-    DATA(lv_length) = strlen( val ).
-    DATA(lv_pos) = 0.
+    DATA lv_length TYPE i.
+    lv_length = strlen( val ).
+    DATA lv_pos TYPE i.
+    lv_pos = 0.
     WHILE lv_pos < lv_length.
-      DATA(lv_char) = substring( val = val off = lv_pos len = 1 ).
+      DATA lv_char TYPE string.
+      lv_char = substring( val = val off = lv_pos len = 1 ).
       lv_pos = lv_pos + 1.
 
       IF lv_in_string = abap_true.
@@ -111,7 +117,8 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
           lv_line = lv_line && lv_char.
         WHEN `{` OR `[`.
           " an empty object or array stays on its line
-          DATA(lv_next) = shift_left( substring( val = val off = lv_pos ) ).
+          DATA lv_next TYPE string.
+          lv_next = shift_left( substring( val = val off = lv_pos ) ).
           IF lv_next IS NOT INITIAL
              AND ( ( lv_char = `{` AND substring( val = lv_next len = 1 ) = `}` )
                 OR ( lv_char = `[` AND substring( val = lv_next len = 1 ) = `]` ) ).
@@ -162,18 +169,25 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
         "! OPEN, CLOSE, EMPTY (self-closing, declaration, comment) or TEXT
         kind TYPE string,
       END OF ty_s_token.
-    DATA lt_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+    DATA lt_token TYPE STANDARD TABLE OF ty_s_token WITH DEFAULT KEY.
     DATA lt_line  TYPE string_table.
     DATA lv_level TYPE i.
 
     " the tags and the texts between them
-    DATA(lv_rest) = val.
+    DATA lv_rest LIKE val.
+    lv_rest = val.
     WHILE lv_rest IS NOT INITIAL.
-      DATA(lv_open) = find( val = lv_rest sub = `<` ).
+      DATA lv_open TYPE i.
+      lv_open = find( val = lv_rest sub = `<` ).
       IF lv_open < 0.
-        DATA(lv_text) = condense( blanks( lv_rest ) ).
+        DATA lv_text TYPE string.
+        lv_text = condense( blanks( lv_rest ) ).
         IF lv_text IS NOT INITIAL.
-          INSERT VALUE #( text = lv_text kind = `TEXT` ) INTO TABLE lt_token.
+          DATA temp11 TYPE ty_s_token.
+          CLEAR temp11.
+          temp11-text = lv_text.
+          temp11-kind = `TEXT`.
+          INSERT temp11 INTO TABLE lt_token.
         ENDIF.
         EXIT.
       ENDIF.
@@ -181,34 +195,96 @@ CLASS z2ui5_cl_ifm_pretty IMPLEMENTATION.
         " the line breaks and the indentation between the tags go
         lv_text = condense( blanks( substring( val = lv_rest len = lv_open ) ) ).
         IF lv_text IS NOT INITIAL.
-          INSERT VALUE #( text = lv_text kind = `TEXT` ) INTO TABLE lt_token.
+          DATA temp12 TYPE ty_s_token.
+          CLEAR temp12.
+          temp12-text = lv_text.
+          temp12-kind = `TEXT`.
+          INSERT temp12 INTO TABLE lt_token.
         ENDIF.
       ENDIF.
-      DATA(lv_close) = find( val = lv_rest sub = `>` off = lv_open ).
+      DATA lv_close TYPE i.
+      lv_close = find( val = lv_rest sub = `>` off = lv_open ).
       IF lv_close < 0.
         result = val.
         RETURN.
       ENDIF.
-      DATA(lv_tag) = substring( val = lv_rest off = lv_open len = lv_close - lv_open + 1 ).
-      INSERT VALUE #( text = lv_tag
-                      kind = COND #( WHEN strlen( lv_tag ) > 1 AND substring( val = lv_tag off = 1 len = 1 ) = `/` THEN `CLOSE`
-                                     WHEN strlen( lv_tag ) > 1 AND substring( val = lv_tag off = 1 len = 1 ) CA `?!` THEN `EMPTY`
-                                     WHEN strlen( lv_tag ) > 2 AND substring( val = lv_tag off = strlen( lv_tag ) - 2 len = 1 ) = `/` THEN `EMPTY`
-                                     ELSE `OPEN` ) ) INTO TABLE lt_token.
+      DATA lv_tag TYPE string.
+      lv_tag = substring( val = lv_rest off = lv_open len = lv_close - lv_open + 1 ).
+      DATA temp13 TYPE ty_s_token.
+      CLEAR temp13.
+      temp13-text = lv_tag.
+      DATA temp1 TYPE ty_s_token-kind.
+      IF strlen( lv_tag ) > 1 AND substring( val = lv_tag off = 1 len = 1 ) = `/`.
+        temp1 = `CLOSE`.
+      ELSEIF strlen( lv_tag ) > 1 AND substring( val = lv_tag off = 1 len = 1 ) CA `?!`.
+        temp1 = `EMPTY`.
+      ELSEIF strlen( lv_tag ) > 2 AND substring( val = lv_tag off = strlen( lv_tag ) - 2 len = 1 ) = `/`.
+        temp1 = `EMPTY`.
+      ELSE.
+        temp1 = `OPEN`.
+      ENDIF.
+      temp13-kind = temp1.
+      INSERT temp13 INTO TABLE lt_token.
       lv_rest = substring( val = lv_rest off = lv_close + 1 ).
     ENDWHILE.
 
-    DATA(lv_index) = 1.
+    DATA lv_index TYPE i.
+    lv_index = 1.
     WHILE lv_index <= lines( lt_token ).
-      DATA(ls_token) = lt_token[ lv_index ].
+      DATA ls_token LIKE LINE OF lt_token.
+      FIELD-SYMBOLS <temp2> LIKE LINE OF lt_token.
+      DATA temp3 LIKE sy-tabix.
+      temp3 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp2>.
+      sy-tabix = temp3.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      ls_token = <temp2>.
       CASE ls_token-kind.
         WHEN `OPEN`.
           " an element with only a text stays on one line
+          FIELD-SYMBOLS <temp14> LIKE LINE OF lt_token.
+          DATA temp15 LIKE sy-tabix.
+          IF lv_index + 2 <= lines( lt_token ).
+            temp15 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp14>.
+            sy-tabix = temp15.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+          ENDIF.
+          FIELD-SYMBOLS <temp4> LIKE LINE OF lt_token.
+          DATA temp5 LIKE sy-tabix.
+          IF lv_index + 2 <= lines( lt_token ) AND <temp14>-kind = `TEXT`.
+            temp5 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp4>.
+            sy-tabix = temp5.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+          ENDIF.
           IF lv_index + 2 <= lines( lt_token )
-             AND lt_token[ lv_index + 1 ]-kind = `TEXT`
-             AND lt_token[ lv_index + 2 ]-kind = `CLOSE`.
+             AND <temp14>-kind = `TEXT`
+             AND <temp4>-kind = `CLOSE`.
+            FIELD-SYMBOLS <temp16> LIKE LINE OF lt_token.
+            DATA temp17 LIKE sy-tabix.
+            temp17 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp16>.
+            sy-tabix = temp17.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            FIELD-SYMBOLS <temp6> LIKE LINE OF lt_token.
+            DATA temp7 LIKE sy-tabix.
+            temp7 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp6>.
+            sy-tabix = temp7.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
             INSERT line( level = lv_level
-                         text  = ls_token-text && lt_token[ lv_index + 1 ]-text && lt_token[ lv_index + 2 ]-text ) INTO TABLE lt_line.
+                         text  = ls_token-text && <temp16>-text && <temp6>-text ) INTO TABLE lt_line.
             lv_index = lv_index + 3.
             CONTINUE.
           ENDIF.

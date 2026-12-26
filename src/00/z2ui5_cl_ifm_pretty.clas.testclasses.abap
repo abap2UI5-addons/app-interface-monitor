@@ -28,33 +28,42 @@ CLASS ltcl_pretty IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD json_object.
+    DATA temp1 TYPE string_table.
+    CLEAR temp1.
+    INSERT `{` INTO TABLE temp1.
+    INSERT `  "order": "4500000001",` INTO TABLE temp1.
+    INSERT `  "items": [` INTO TABLE temp1.
+    INSERT `    {` INTO TABLE temp1.
+    INSERT `      "material": "4711",` INTO TABLE temp1.
+    INSERT `      "quantity": 2` INTO TABLE temp1.
+    INSERT `    }` INTO TABLE temp1.
+    INSERT `  ]` INTO TABLE temp1.
+    INSERT `}` INTO TABLE temp1.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( `{` )
-                                  ( `  "order": "4500000001",` )
-                                  ( `  "items": [` )
-                                  ( `    {` )
-                                  ( `      "material": "4711",` )
-                                  ( `      "quantity": 2` )
-                                  ( `    }` )
-                                  ( `  ]` )
-                                  ( `}` ) )
+        exp = temp1
         act = lines_of( z2ui5_cl_ifm_pretty=>json( `{"order":"4500000001", "items":[{"material":"4711","quantity":2}]}` ) ) ).
   ENDMETHOD.
 
   METHOD json_strings_kept.
+    DATA temp3 TYPE string_table.
+    CLEAR temp3.
+    INSERT `{` INTO TABLE temp3.
+    INSERT `  "text": "a, b: {c} [d] \"e\""` INTO TABLE temp3.
+    INSERT `}` INTO TABLE temp3.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( `{` )
-                                  ( `  "text": "a, b: {c} [d] \"e\""` )
-                                  ( `}` ) )
+        exp = temp3
         act = lines_of( z2ui5_cl_ifm_pretty=>json( `{"text":"a, b: {c} [d] \"e\""}` ) ) ).
   ENDMETHOD.
 
   METHOD json_empty.
+    DATA temp5 TYPE string_table.
+    CLEAR temp5.
+    INSERT `{` INTO TABLE temp5.
+    INSERT `  "a": {},` INTO TABLE temp5.
+    INSERT `  "b": []` INTO TABLE temp5.
+    INSERT `}` INTO TABLE temp5.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( `{` )
-                                  ( `  "a": {},` )
-                                  ( `  "b": []` )
-                                  ( `}` ) )
+        exp = temp5
         act = lines_of( z2ui5_cl_ifm_pretty=>json( `{"a":{ },"b":[]}` ) ) ).
   ENDMETHOD.
 
@@ -66,14 +75,17 @@ CLASS ltcl_pretty IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD xml_elements.
+    DATA temp7 TYPE string_table.
+    CLEAR temp7.
+    INSERT `<?xml version="1.0"?>` INTO TABLE temp7.
+    INSERT `<order id="1">` INTO TABLE temp7.
+    INSERT `  <customer>ACME GmbH</customer>` INTO TABLE temp7.
+    INSERT `  <items>` INTO TABLE temp7.
+    INSERT `    <item/>` INTO TABLE temp7.
+    INSERT `  </items>` INTO TABLE temp7.
+    INSERT `</order>` INTO TABLE temp7.
     cl_abap_unit_assert=>assert_equals(
-        exp = VALUE string_table( ( `<?xml version="1.0"?>` )
-                                  ( `<order id="1">` )
-                                  ( `  <customer>ACME GmbH</customer>` )
-                                  ( `  <items>` )
-                                  ( `    <item/>` )
-                                  ( `  </items>` )
-                                  ( `</order>` ) )
+        exp = temp7
         act = lines_of( z2ui5_cl_ifm_pretty=>xml( `<?xml version="1.0"?><order id="1"><customer>ACME GmbH</customer>` &&
                                                   `<items> <item/> </items></order>` ) ) ).
   ENDMETHOD.
@@ -81,9 +93,13 @@ CLASS ltcl_pretty IMPLEMENTATION.
   METHOD xml_indented.
     " XML that has line breaks between its tags already - as the content
     " the app saved after Edit - comes out as it went in
-    DATA(lv_xml) = concat_lines_of( table = VALUE string_table( ( `<order>` )
-                                                                ( `  <customer>ACME GmbH</customer>` )
-                                                                ( `</order>` ) )
+    DATA temp9 TYPE string_table.
+    CLEAR temp9.
+    INSERT `<order>` INTO TABLE temp9.
+    INSERT `  <customer>ACME GmbH</customer>` INTO TABLE temp9.
+    INSERT `</order>` INTO TABLE temp9.
+    DATA lv_xml TYPE string.
+    lv_xml = concat_lines_of( table = temp9
                                     sep   = cl_abap_char_utilities=>newline ).
 
     cl_abap_unit_assert=>assert_equals( exp = lv_xml

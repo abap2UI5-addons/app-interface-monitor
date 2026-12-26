@@ -39,9 +39,12 @@ CLASS ltcl_app IMPLEMENTATION.
 
   METHOD setup.
     clear( ).
-    z2ui5_cl_ifm=>register( VALUE #( name        = c_interface
-                                     direction   = z2ui5_if_ifm_types=>cs_direction-in
-                                     description = `Orders of ACME GmbH` ) ).
+    DATA temp1 TYPE z2ui5_if_ifm_types=>ty_s_interface.
+    CLEAR temp1.
+    temp1-name = c_interface.
+    temp1-direction = z2ui5_if_ifm_types=>cs_direction-in.
+    temp1-description = `Orders of ACME GmbH`.
+    z2ui5_cl_ifm=>register( temp1 ).
     DO z2ui5_cl_ifm_app=>c_page_size + 2 TIMES.
       INSERT z2ui5_cl_ifm=>log( interface = c_interface
                                 payload   = `{}`
@@ -69,35 +72,70 @@ CLASS ltcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD app.
-    result = CAST #( test->app( ) ).
+    DATA temp2 TYPE REF TO z2ui5_cl_ifm_app.
+    temp2 ?= test->app( ).
+    result = temp2.
   ENDMETHOD.
 
   METHOD ids.
-    LOOP AT rows REFERENCE INTO DATA(lr_row).
+    DATA temp3 LIKE LINE OF rows.
+    DATA lr_row LIKE REF TO temp3.
+    LOOP AT rows REFERENCE INTO lr_row.
       INSERT lr_row->id INTO TABLE result.
     ENDLOOP.
     SORT result.
   ENDMETHOD.
 
   METHOD start_shows_list.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp1 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp1 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp1 ).
 
-    DATA(lv_xml) = test->view_xml( ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_xml CS `SegmentedButton` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_xml CS `ColumnListItem` ) ).
+    DATA lv_xml TYPE string.
+    lv_xml = test->view_xml( ).
+    DATA temp2 TYPE xsdboolean.
+    temp2 = boolc( lv_xml CS `SegmentedButton` ).
+    cl_abap_unit_assert=>assert_true( temp2 ).
+    DATA temp3 TYPE xsdboolean.
+    temp3 = boolc( lv_xml CS `ColumnListItem` ).
+    cl_abap_unit_assert=>assert_true( temp3 ).
 
-    DATA(lo_app) = app( test ).
+    DATA lo_app TYPE REF TO z2ui5_cl_ifm_app.
+    lo_app = app( test ).
     cl_abap_unit_assert=>assert_equals( exp = z2ui5_cl_ifm_app=>c_page_size
                                         act = lines( lo_app->t_row ) ).
     cl_abap_unit_assert=>assert_true( lo_app->more_visible ).
-    cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lo_app->t_interface[ name = c_interface ] ) ) ).
+    DATA temp4 TYPE xsdboolean.
+    DATA temp6 LIKE sy-subrc.
+    DATA temp7 LIKE sy-subrc.
+    DATA temp8 LIKE sy-tabix.
+    temp7 = sy-subrc.
+    temp8 = sy-tabix.
+    READ TABLE lo_app->t_interface WITH KEY name = c_interface TRANSPORTING NO FIELDS.
+    temp6 = sy-subrc.
+    sy-subrc = temp7.
+    sy-tabix = temp8.
+    temp4 = boolc( temp6 = 0 ).
+    cl_abap_unit_assert=>assert_true( temp4 ).
     cl_abap_unit_assert=>assert_equals( exp = 4
                                         act = lines( lo_app->t_status ) ).
-    cl_abap_unit_assert=>assert_initial( lo_app->t_status[ 1 ]-key ).
+    FIELD-SYMBOLS <temp4> LIKE LINE OF lo_app->t_status.
+    DATA temp5 LIKE sy-tabix.
+    temp5 = sy-tabix.
+    READ TABLE lo_app->t_status INDEX 1 ASSIGNING <temp4>.
+    sy-tabix = temp5.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_initial( <temp4>-key ).
   ENDMETHOD.
 
   METHOD filter_by_status.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp2 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp2 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp2 ).
 
     test->set_model( path = `/S_FILTER/INTERFACE`
                      val  = c_interface
@@ -105,28 +143,83 @@ CLASS ltcl_app IMPLEMENTATION.
                       val  = z2ui5_if_ifm_types=>cs_status-failed
         )->event( `FILTER` ).
 
-    DATA(lo_app) = app( test ).
+    DATA lo_app TYPE REF TO z2ui5_cl_ifm_app.
+    lo_app = app( test ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( lo_app->t_row ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_cl_ifm_app=>ty_s_row( id           = mt_id[ lines( mt_id ) ]
-                                                                                status       = `FAILED`
-                                                                                status_state = `Error`
-                                                                                interface    = c_interface
-                                                                                time         = lo_app->t_row[ 1 ]-time
-                                                                                error        = `Customer 4711 does not exist` )
-                                        act = lo_app->t_row[ 1 ] ).
-    cl_abap_unit_assert=>assert_not_initial( lo_app->t_row[ 1 ]-time ).
+    DATA temp6 TYPE z2ui5_cl_ifm_app=>ty_s_row.
+    CLEAR temp6.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF mt_id.
+    DATA temp4 LIKE sy-tabix.
+    temp4 = sy-tabix.
+    READ TABLE mt_id INDEX lines( mt_id ) ASSIGNING <temp3>.
+    sy-tabix = temp4.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp6-id = <temp3>.
+    temp6-status = `FAILED`.
+    temp6-status_state = `Error`.
+    temp6-interface = c_interface.
+    FIELD-SYMBOLS <temp5> LIKE LINE OF lo_app->t_row.
+    DATA temp7 LIKE sy-tabix.
+    temp7 = sy-tabix.
+    READ TABLE lo_app->t_row INDEX 1 ASSIGNING <temp5>.
+    sy-tabix = temp7.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp6-time = <temp5>-time.
+    temp6-error = `Customer 4711 does not exist`.
+    FIELD-SYMBOLS <temp8> LIKE LINE OF lo_app->t_row.
+    DATA temp9 LIKE sy-tabix.
+    temp9 = sy-tabix.
+    READ TABLE lo_app->t_row INDEX 1 ASSIGNING <temp8>.
+    sy-tabix = temp9.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = temp6
+                                        act = <temp8> ).
+    FIELD-SYMBOLS <temp7> LIKE LINE OF lo_app->t_row.
+    DATA temp8 LIKE sy-tabix.
+    temp8 = sy-tabix.
+    READ TABLE lo_app->t_row INDEX 1 ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_not_initial( <temp7>-time ).
     cl_abap_unit_assert=>assert_false( lo_app->more_visible ).
+    FIELD-SYMBOLS <temp9> LIKE LINE OF lo_app->t_status.
+    DATA temp10 LIKE sy-tabix.
+    temp10 = sy-tabix.
+    READ TABLE lo_app->t_status WITH KEY key = `FAILED` ASSIGNING <temp9>.
+    sy-tabix = temp10.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Failed (1)`
-                                        act = lo_app->t_status[ key = `FAILED` ]-text ).
+                                        act = <temp9>-text ).
+    FIELD-SYMBOLS <temp11> LIKE LINE OF lo_app->t_status.
+    DATA temp12 LIKE sy-tabix.
+    temp12 = sy-tabix.
+    READ TABLE lo_app->t_status WITH KEY key = `PROCESSED` ASSIGNING <temp11>.
+    sy-tabix = temp12.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = |Processed ({ z2ui5_cl_ifm_app=>c_page_size + 2 })|
-                                        act = lo_app->t_status[ key = `PROCESSED` ]-text ).
+                                        act = <temp11>-text ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = test->model( `/S_FILTER/STATUS` ) ).
   ENDMETHOD.
 
   METHOD filter_by_key.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp10 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp10 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp10 ).
 
     test->set_model( path = `/S_FILTER/KEY_NAME`
                      val  = `key`
@@ -137,36 +230,100 @@ CLASS ltcl_app IMPLEMENTATION.
         )->event( `FILTER` ).
 
     " 5, 50, 51, 52 - the keys of the processed messages that start with 5
-    DATA(lt_exp) = VALUE string_table( ( mt_id[ 5 ] ) ( mt_id[ 50 ] ) ( mt_id[ 51 ] ) ( mt_id[ 52 ] ) ).
+    DATA temp13 TYPE string_table.
+    CLEAR temp13.
+    FIELD-SYMBOLS <temp11> LIKE LINE OF mt_id.
+    DATA temp12 LIKE sy-tabix.
+    temp12 = sy-tabix.
+    READ TABLE mt_id INDEX 5 ASSIGNING <temp11>.
+    sy-tabix = temp12.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp11> INTO TABLE temp13.
+    FIELD-SYMBOLS <temp13> LIKE LINE OF mt_id.
+    DATA temp14 LIKE sy-tabix.
+    temp14 = sy-tabix.
+    READ TABLE mt_id INDEX 50 ASSIGNING <temp13>.
+    sy-tabix = temp14.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp13> INTO TABLE temp13.
+    FIELD-SYMBOLS <temp15> LIKE LINE OF mt_id.
+    DATA temp16 LIKE sy-tabix.
+    temp16 = sy-tabix.
+    READ TABLE mt_id INDEX 51 ASSIGNING <temp15>.
+    sy-tabix = temp16.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp15> INTO TABLE temp13.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF mt_id.
+    DATA temp18 LIKE sy-tabix.
+    temp18 = sy-tabix.
+    READ TABLE mt_id INDEX 52 ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    INSERT <temp17> INTO TABLE temp13.
+    DATA lt_exp LIKE temp13.
+    lt_exp = temp13.
     SORT lt_exp.
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = ids( app( test )->t_row ) ).
   ENDMETHOD.
 
   METHOD filter_wrong_date.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp19 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp19 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp19 ).
 
     test->set_model( path = `/S_FILTER/DATE_TO`
                      val  = `20261332`
         )->event( `FILTER` ).
 
-    DATA(lt_message) = test->messages( ).
+    DATA lt_message TYPE z2ui5_cl_ui5_test=>ty_t_message.
+    lt_message = test->messages( ).
+    FIELD-SYMBOLS <temp15> LIKE LINE OF lt_message.
+    DATA temp16 LIKE sy-tabix.
+    temp16 = sy-tabix.
+    READ TABLE lt_message INDEX 1 ASSIGNING <temp15>.
+    sy-tabix = temp16.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `error`
-                                        act = lt_message[ 1 ]-type ).
+                                        act = <temp15>-type ).
+    FIELD-SYMBOLS <temp17> LIKE LINE OF lt_message.
+    DATA temp18 LIKE sy-tabix.
+    temp18 = sy-tabix.
+    READ TABLE lt_message INDEX 1 ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_char_cp( exp = `*20261332 is no date*`
-                                         act = lt_message[ 1 ]-text ).
+                                         act = <temp17>-text ).
   ENDMETHOD.
 
   METHOD more.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp20 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp20 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp20 ).
     test->set_model( path = `/S_FILTER/INTERFACE`
                      val  = c_interface )->event( `FILTER` ).
 
     test->event( `MORE` ).
 
     " the second page adds the rest, none twice
-    DATA(lo_app) = app( test ).
-    DATA(lt_exp) = mt_id.
+    DATA lo_app TYPE REF TO z2ui5_cl_ifm_app.
+    lo_app = app( test ).
+    DATA lt_exp LIKE mt_id.
+    lt_exp = mt_id.
     SORT lt_exp.
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = ids( lo_app->t_row ) ).
@@ -174,34 +331,57 @@ CLASS ltcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD select.
-    DATA(test) = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
-    DATA(lv_id) = mt_id[ lines( mt_id ) ].
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    DATA temp22 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp22 TYPE z2ui5_cl_ifm_app.
+    test = z2ui5_cl_ui5_test=>start( temp22 ).
+    DATA lv_id LIKE LINE OF mt_id.
+    FIELD-SYMBOLS <temp23> LIKE LINE OF mt_id.
+    DATA temp24 LIKE sy-tabix.
+    temp24 = sy-tabix.
+    READ TABLE mt_id INDEX lines( mt_id ) ASSIGNING <temp23>.
+    sy-tabix = temp24.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_id = <temp23>.
     test->set_model( path = `/S_FILTER/INTERFACE`
                      val  = c_interface
         )->set_model( path = `/S_FILTER/STATUS`
                       val  = z2ui5_if_ifm_types=>cs_status-failed
         )->event( `FILTER` ).
 
+    DATA temp19 TYPE string_table.
+    CLEAR temp19.
+    INSERT lv_id INTO TABLE temp19.
     test->event( val   = `SELECT`
-                 t_arg = VALUE #( ( lv_id ) ) ).
+                 t_arg = temp19 ).
 
     " the message is on screen ...
-    DATA(lo_message) = CAST z2ui5_cl_ifm_app_msg( test->nav_called( ) ).
+    DATA temp21 TYPE REF TO z2ui5_cl_ifm_app_msg.
+    temp21 ?= test->nav_called( ).
+    DATA lo_message LIKE temp21.
+    lo_message = temp21.
     cl_abap_unit_assert=>assert_equals( exp = lv_id
                                         act = lo_message->s_head-id ).
-    cl_abap_unit_assert=>assert_true( xsdbool( test->view_xml( ) CS `ObjectHeader` ) ).
+    DATA temp5 TYPE xsdboolean.
+    temp5 = boolc( test->view_xml( ) CS `ObjectHeader` ).
+    cl_abap_unit_assert=>assert_true( temp5 ).
 
     " ... and back in the list the filter is kept
     test->leave( ).
 
-    DATA(lo_app) = app( test ).
+    DATA lo_app TYPE REF TO z2ui5_cl_ifm_app.
+    lo_app = app( test ).
     cl_abap_unit_assert=>assert_equals( exp = c_interface
                                         act = lo_app->s_filter-interface ).
     cl_abap_unit_assert=>assert_equals( exp = `FAILED`
                                         act = lo_app->s_filter-status ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( lo_app->t_row ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( test->view_xml( ) CS `SegmentedButton` ) ).
+    DATA temp6 TYPE xsdboolean.
+    temp6 = boolc( test->view_xml( ) CS `SegmentedButton` ).
+    cl_abap_unit_assert=>assert_true( temp6 ).
   ENDMETHOD.
 
 ENDCLASS.
@@ -236,9 +416,12 @@ CLASS ltcl_restart_many IMPLEMENTATION.
     clear( ).
     " a handler class that cannot be created: a restart fails again - no
     " handler class exists outside the test includes (AGENTS.md, 2.3)
-    z2ui5_cl_ifm_db=>interface_save( VALUE #( name          = c_interface
-                                              direction     = `IN`
-                                              handler_class = `ZCL_ACME_GONE` ) ).
+    DATA temp22 TYPE z2ui5_cl_ifm_db=>ty_s_interface.
+    CLEAR temp22.
+    temp22-name = c_interface.
+    temp22-direction = `IN`.
+    temp22-handler_class = `ZCL_ACME_GONE`.
+    z2ui5_cl_ifm_db=>interface_save( temp22 ).
     DO 2 TIMES.
       INSERT z2ui5_cl_ifm=>log( interface = c_interface
                                 payload   = `{}`
@@ -262,13 +445,16 @@ CLASS ltcl_restart_many IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD start.
-    result = z2ui5_cl_ui5_test=>start( NEW z2ui5_cl_ifm_app( ) ).
+    DATA temp23 TYPE REF TO z2ui5_cl_ifm_app.
+    CREATE OBJECT temp23 TYPE z2ui5_cl_ifm_app.
+    result = z2ui5_cl_ui5_test=>start( temp23 ).
     result->set_model( path = `/S_FILTER/INTERFACE`
                        val  = c_interface )->event( `FILTER` ).
   ENDMETHOD.
 
   METHOD ticked_failed_again.
-    DATA(test) = start( ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    test = start( ).
 
     " all three ticked: two failed, one processed
     test->set_model( path = `/T_ROW/0/SELECTED`
@@ -279,42 +465,108 @@ CLASS ltcl_restart_many IMPLEMENTATION.
                       val  = abap_true
         )->event( `RESTART_MANY` ).
 
-    DATA(lo_app) = CAST z2ui5_cl_ifm_app( test->app( ) ).
-    cl_abap_unit_assert=>assert_equals( exp = VALUE z2ui5_cl_ifm_app=>ty_s_restart( failed  = 2
-                                                                                    skipped = 1 )
+    DATA temp24 TYPE REF TO z2ui5_cl_ifm_app.
+    temp24 ?= test->app( ).
+    DATA lo_app LIKE temp24.
+    lo_app = temp24.
+    DATA temp25 TYPE z2ui5_cl_ifm_app=>ty_s_restart.
+    CLEAR temp25.
+    temp25-failed = 2.
+    temp25-skipped = 1.
+    cl_abap_unit_assert=>assert_equals( exp = temp25
                                         act = lo_app->s_restart ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( lo_app->t_failed ) ).
+    FIELD-SYMBOLS <temp26> LIKE LINE OF lo_app->t_failed.
+    DATA temp27 LIKE sy-tabix.
+    temp27 = sy-tabix.
+    READ TABLE lo_app->t_failed INDEX 1 ASSIGNING <temp26>.
+    sy-tabix = temp27.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = c_interface
-                                        act = lo_app->t_failed[ 1 ]-interface ).
+                                        act = <temp26>-interface ).
+    FIELD-SYMBOLS <temp28> LIKE LINE OF lo_app->t_failed.
+    DATA temp29 LIKE sy-tabix.
+    temp29 = sy-tabix.
+    READ TABLE lo_app->t_failed INDEX 1 ASSIGNING <temp28>.
+    sy-tabix = temp29.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_char_cp( exp = `The handler class ZCL_ACME_GONE cannot be created*`
-                                         act = lo_app->t_failed[ 1 ]-error ).
+                                         act = <temp28>-error ).
 
-    DATA(lv_popup) = test->popup_xml( ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_popup CS `Failed again` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_popup CS `Processed` ) ).
+    DATA lv_popup TYPE string.
+    lv_popup = test->popup_xml( ).
+    DATA temp7 TYPE xsdboolean.
+    temp7 = boolc( lv_popup CS `Failed again` ).
+    cl_abap_unit_assert=>assert_true( temp7 ).
+    DATA temp8 TYPE xsdboolean.
+    temp8 = boolc( lv_popup CS `Processed` ).
+    cl_abap_unit_assert=>assert_true( temp8 ).
 
     " the list is read again: the filter stays, the ticks and the old errors go
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = lines( lo_app->t_row ) ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( lo_app->t_row[ selected = abap_true ] ) ) ).
-    LOOP AT mt_failed INTO DATA(lv_id).
-      DATA(lt_history) = z2ui5_cl_ifm_db=>history_read( lv_id ).
+    DATA temp9 TYPE xsdboolean.
+    DATA temp10 LIKE sy-subrc.
+    DATA temp11 LIKE sy-subrc.
+    DATA temp12 LIKE sy-tabix.
+    temp11 = sy-subrc.
+    temp12 = sy-tabix.
+    READ TABLE lo_app->t_row WITH KEY selected = abap_true TRANSPORTING NO FIELDS.
+    temp10 = sy-subrc.
+    sy-subrc = temp11.
+    sy-tabix = temp12.
+    temp9 = boolc( temp10 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp9 ).
+    DATA lv_id LIKE LINE OF mt_failed.
+    LOOP AT mt_failed INTO lv_id.
+      DATA lt_history TYPE z2ui5_cl_ifm_db=>ty_t_history.
+      lt_history = z2ui5_cl_ifm_db=>history_read( lv_id ).
+      FIELD-SYMBOLS <temp30> LIKE LINE OF lt_history.
+      DATA temp31 LIKE sy-tabix.
+      temp31 = sy-tabix.
+      READ TABLE lt_history INDEX lines( lt_history ) - 1 ASSIGNING <temp30>.
+      sy-tabix = temp31.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
       cl_abap_unit_assert=>assert_equals( exp = `RESTARTED`
-                                          act = lt_history[ lines( lt_history ) - 1 ]-action ).
+                                          act = <temp30>-action ).
+      FIELD-SYMBOLS <temp32> LIKE LINE OF lo_app->t_row.
+      DATA temp33 LIKE sy-tabix.
+      temp33 = sy-tabix.
+      READ TABLE lo_app->t_row WITH KEY id = lv_id ASSIGNING <temp32>.
+      sy-tabix = temp33.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
       cl_abap_unit_assert=>assert_char_cp( exp = `The handler class ZCL_ACME_GONE*`
-                                           act = lo_app->t_row[ id = lv_id ]-error ).
+                                           act = <temp32>-error ).
     ENDLOOP.
   ENDMETHOD.
 
   METHOD none_ticked.
-    DATA(test) = start( ).
+    DATA test TYPE REF TO z2ui5_cl_ui5_test.
+    test = start( ).
 
     test->event( `RESTART_MANY` ).
 
-    DATA(lt_message) = test->messages( ).
+    DATA lt_message TYPE z2ui5_cl_ui5_test=>ty_t_message.
+    lt_message = test->messages( ).
+    FIELD-SYMBOLS <temp34> LIKE LINE OF lt_message.
+    DATA temp35 LIKE sy-tabix.
+    temp35 = sy-tabix.
+    READ TABLE lt_message INDEX 1 ASSIGNING <temp34>.
+    sy-tabix = temp35.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Tick the failed messages to process again`
-                                        act = lt_message[ 1 ]-text ).
+                                        act = <temp34>-text ).
     cl_abap_unit_assert=>assert_initial( test->popup_xml( ) ).
   ENDMETHOD.
 

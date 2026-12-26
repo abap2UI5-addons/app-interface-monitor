@@ -37,7 +37,7 @@ CLASS z2ui5_cl_ifm_app_msg DEFINITION
         action TYPE string,
         text   TYPE string,
       END OF ty_s_history.
-    TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH EMPTY KEY.
+    TYPES ty_t_history TYPE STANDARD TABLE OF ty_s_history WITH DEFAULT KEY.
 
     TYPES:
       "! What the screen offers - set in ABAP, bound to visible and editable.
@@ -97,7 +97,7 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
   METHOD factory.
 
-    result = NEW #( ).
+    CREATE OBJECT result.
     result->message_id = message_id.
 
   ENDMETHOD.
@@ -105,12 +105,12 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
   METHOD z2ui5_if_app~main.
 
     me->client = client.
-    IF client->check_on_init( ).
+    IF client->check_on_init( ) IS NOT INITIAL.
       model_init( ).
       view_display( ).
-    ELSEIF client->check_on_navigated( ).
+    ELSEIF client->check_on_navigated( ) IS NOT INITIAL.
       view_display( ).
-    ELSEIF client->check_on_event( ).
+    ELSEIF client->check_on_event( ) IS NOT INITIAL.
       on_event( ).
     ENDIF.
 
@@ -118,14 +118,16 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
   METHOD view_display.
 
-    DATA(view) = z2ui5_cl_ui5_view_builder=>factory(
+    DATA view TYPE REF TO z2ui5_cl_ui5_view_builder.
+    view = z2ui5_cl_ui5_view_builder=>factory(
         )->ele( n = `View` ns = `mvc`
             )->a( n = `xmlns`        v = `sap.m`
             )->a( n = `xmlns:mvc`    v = `sap.ui.core.mvc`
             )->a( n = `displayBlock` v = `true`
             )->a( n = `height`       v = `100%` ).
 
-    DATA(page) = view->ele( `Shell`
+    DATA page TYPE REF TO z2ui5_cl_ui5_view_builder.
+    page = view->ele( `Shell`
         )->ele( `Page`
             )->a( n = `title`           v = client->_bind( s_head-interface )
             )->a( n = `showNavButton`   v = `true`
@@ -283,7 +285,8 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
           WHEN `RESTART`.
             restart( ).
         ENDCASE.
-      CATCH cx_root INTO DATA(lx_error).
+        DATA lx_error TYPE REF TO cx_root.
+      CATCH cx_root INTO lx_error.
         client->message_box_display( text = lx_error->get_text( )
                                      type = `error` ).
     ENDTRY.
@@ -295,7 +298,8 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
     IF content = content_shown.
       client->message_toast_display( `No changes` ).
     ELSE.
-      DATA(lv_version) = z2ui5_cl_ifm=>change_payload( message_id = message_id
+      DATA lv_version TYPE i.
+      lv_version = z2ui5_cl_ifm=>change_payload( message_id = message_id
                                                        payload    = content ).
       client->message_toast_display( |Saved as version { lv_version }| ).
     ENDIF.
@@ -319,10 +323,16 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
   METHOD ui_set.
 
-    s_ui-show_edit    = xsdbool( can_change = abap_true AND s_ui-edit = abap_false ).
-    s_ui-show_save    = xsdbool( can_change = abap_true AND s_ui-edit = abap_true ).
-    s_ui-show_restart = xsdbool( s_ui-show_edit = abap_true OR
-                                  ( message_id CP `IDOC:*` AND s_head-status = z2ui5_if_ifm_types=>cs_status-failed ) ).
+    DATA temp10 TYPE xsdboolean.
+    temp10 = boolc( can_change = abap_true AND s_ui-edit = abap_false ).
+    s_ui-show_edit    = temp10.
+    DATA temp11 TYPE xsdboolean.
+    temp11 = boolc( can_change = abap_true AND s_ui-edit = abap_true ).
+    s_ui-show_save    = temp11.
+    DATA temp12 TYPE xsdboolean.
+    temp12 = boolc( s_ui-show_edit = abap_true OR
+( message_id CP `IDOC:*` AND s_head-status = z2ui5_if_ifm_types=>cs_status-failed ) ).
+    s_ui-show_restart = temp12.
 
   ENDMETHOD.
 
@@ -330,7 +340,8 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
     TRY.
         model_read( ).
-      CATCH cx_root INTO DATA(lx_error).
+        DATA lx_error TYPE REF TO cx_root.
+      CATCH cx_root INTO lx_error.
         client->message_box_display( text = lx_error->get_text( )
                                      type = `error` ).
     ENDTRY.
@@ -339,47 +350,91 @@ CLASS z2ui5_cl_ifm_app_msg IMPLEMENTATION.
 
   METHOD model_read.
 
-    DATA(ls_detail) = z2ui5_cl_ifm=>read( message_id ).
+    DATA ls_detail TYPE z2ui5_if_ifm_types=>ty_s_detail.
+    ls_detail = z2ui5_cl_ifm=>read( message_id ).
 
-    DATA(lv_zone) = z2ui5_cl_ifm_context=>time_get_user_timezone( ).
-    DATA(ls_message) = ls_detail-message.
-    DATA(lv_version) = lines( ls_detail-t_content ).
-    s_head = VALUE #( id           = ls_message-id
-                      status       = ls_message-status
-                      status_state = SWITCH #( ls_message-status
-                                               WHEN z2ui5_if_ifm_types=>cs_status-processed THEN `Success`
-                                               WHEN z2ui5_if_ifm_types=>cs_status-failed    THEN `Error`
-                                               ELSE `Information` )
-                      interface    = ls_message-interface
-                      direction    = ls_message-direction
-                      partner      = ls_message-partner
-                      time         = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val       = CONV #( ls_message-timestamp )
-                                                                                    time_zone = lv_zone )
-                      error        = ls_message-error
-                      error_field  = COND #( WHEN ls_message-error_field IS NOT INITIAL
-                                              THEN |Field: { ls_message-error_field }| )
-                      has_error    = xsdbool( ls_message-error IS NOT INITIAL ) ).
+    DATA lv_zone TYPE string.
+    lv_zone = z2ui5_cl_ifm_context=>time_get_user_timezone( ).
+    DATA ls_message LIKE ls_detail-message.
+    ls_message = ls_detail-message.
+    DATA lv_version TYPE i.
+    lv_version = lines( ls_detail-t_content ).
+    CLEAR s_head.
+    s_head-id = ls_message-id.
+    s_head-status = ls_message-status.
+    DATA temp1 TYPE z2ui5_cl_ifm_app_msg=>ty_s_head-status_state.
+    CASE ls_message-status.
+      WHEN z2ui5_if_ifm_types=>cs_status-processed.
+        temp1 = `Success`.
+      WHEN z2ui5_if_ifm_types=>cs_status-failed.
+        temp1 = `Error`.
+      WHEN OTHERS.
+        temp1 = `Information`.
+    ENDCASE.
+    s_head-status_state = temp1.
+    s_head-interface = ls_message-interface.
+    s_head-direction = ls_message-direction.
+    s_head-partner = ls_message-partner.
+    DATA temp2 TYPE timestampl.
+    temp2 = ls_message-timestamp.
+    s_head-time = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val = temp2
+time_zone = lv_zone ).
+    s_head-error = ls_message-error.
+    DATA temp3 TYPE z2ui5_cl_ifm_app_msg=>ty_s_head-error_field.
+    IF ls_message-error_field IS NOT INITIAL.
+      temp3 = |Field: { ls_message-error_field }|.
+    ELSE.
+      CLEAR temp3.
+    ENDIF.
+    s_head-error_field = temp3.
+    DATA temp13 TYPE xsdboolean.
+    temp13 = boolc( ls_message-error IS NOT INITIAL ).
+    s_head-has_error = temp13.
 
     t_key = ls_detail-t_key.
 
     CLEAR content.
     IF lv_version > 0.
-      s_head-version = ls_detail-t_content[ lv_version ]-version.
-      content = z2ui5_cl_ifm_pretty=>pretty( ls_detail-t_content[ lv_version ]-payload ).
+      FIELD-SYMBOLS <temp36> LIKE LINE OF ls_detail-t_content.
+      DATA temp37 LIKE sy-tabix.
+      temp37 = sy-tabix.
+      READ TABLE ls_detail-t_content INDEX lv_version ASSIGNING <temp36>.
+      sy-tabix = temp37.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      s_head-version = <temp36>-version.
+      FIELD-SYMBOLS <temp38> LIKE LINE OF ls_detail-t_content.
+      DATA temp39 LIKE sy-tabix.
+      temp39 = sy-tabix.
+      READ TABLE ls_detail-t_content INDEX lv_version ASSIGNING <temp38>.
+      sy-tabix = temp39.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      content = z2ui5_cl_ifm_pretty=>pretty( <temp38>-payload ).
     ENDIF.
 
     content_shown = content.
-    can_change = xsdbool( ls_message-status = z2ui5_if_ifm_types=>cs_status-failed
-                          AND ls_message-source = z2ui5_if_ifm_types=>cs_source-stored ).
+    DATA temp14 TYPE xsdboolean.
+    temp14 = boolc( ls_message-status = z2ui5_if_ifm_types=>cs_status-failed
+AND ls_message-source = z2ui5_if_ifm_types=>cs_source-stored ).
+    can_change = temp14.
     ui_set( ).
 
     CLEAR t_history.
-    LOOP AT ls_detail-t_history REFERENCE INTO DATA(lr_history).
-      INSERT VALUE #( time   = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val       = CONV #( lr_history->timestamp )
-                                                                              time_zone = lv_zone )
-                      user   = lr_history->user
-                      action = to_mixed( lr_history->action )
-                      text   = lr_history->text ) INTO TABLE t_history.
+    DATA temp40 LIKE LINE OF ls_detail-t_history.
+    DATA lr_history LIKE REF TO temp40.
+    LOOP AT ls_detail-t_history REFERENCE INTO lr_history.
+      DATA temp41 TYPE z2ui5_cl_ifm_app_msg=>ty_s_history.
+      CLEAR temp41.
+      DATA temp4 TYPE timestampl.
+      temp4 = lr_history->timestamp.
+      temp41-time = z2ui5_cl_ifm_context=>time_get_text_by_stampl( val = temp4 time_zone = lv_zone ).
+      temp41-user = lr_history->user.
+      temp41-action = to_mixed( lr_history->action ).
+      temp41-text = lr_history->text.
+      INSERT temp41 INTO TABLE t_history.
     ENDLOOP.
 
   ENDMETHOD.
